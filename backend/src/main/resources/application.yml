@@ -1,0 +1,23 @@
+spring:
+  application:
+    name: elevate-backend
+  datasource:
+    url: jdbc:postgresql://${SUPABASE_HOST:localhost}:${SUPABASE_PORT_NUMBER:5432}/${SUPABASE_DATABASE:elevate}?sslmode=${SUPABASE_SSLMODE:prefer}
+    username: ${SUPABASE_USER:elevate}
+    password: ${SUPABASE_PASSWORD:secret}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+server:
+  port: ${SERVER_PORT:8080}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
