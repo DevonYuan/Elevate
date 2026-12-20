@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Lift is a community of students sharing real projects and supporting one another.">
+  <title>Lift</title>
+  <style>
+    /* Prototyping tokens. Replace these when the visual identity is finalized.
+       Reference: https://github.com/holger1411/minimal-design-system-skill */
+    :root {
+      color-scheme: light dark;
+      --background: #fff;
+      --foreground: #000;
+      --muted: #525252;
+      --surface: #f9fafb;
+      --border: #e5e7eb;
+      --primary: #000;
+      --primary-foreground: #fff;
+      --primary-hover: #262626;
+      --focus: #737373;
+      --font: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --content-width: 42rem;
+      --container-width: 72rem;
+      --space: 1.5rem;
+      --radius: 999px;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --background: #000;
+        --foreground: #fff;
+        --muted: #a3a3a3;
+        --surface: #171717;
+        --border: #404040;
+        --primary: #fff;
+        --primary-foreground: #000;
+        --primary-hover: #e5e5e5;
+        --focus: #a3a3a3;
+      }
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      min-height: 100svh;
+      display: flex;
+      flex-direction: column;
+      color: var(--foreground);
+      background: var(--background);
+      font-family: var(--font);
+      font-size: 1rem;
+      line-height: 1.6;
+    }
+    .container {
+      width: 100%;
+      max-width: var(--container-width);
+      margin-inline: auto;
+      padding-inline: 2rem;
+    }
+    .site-header { padding-block: 1.5rem; }
+    .wordmark {
+      font-size: 1.5rem;
+      font-weight: 700;
+      letter-spacing: -.055em;
+      color: inherit;
+      text-decoration: none;
+    }
+    main {
+      flex: 1;
+      display: grid;
+      place-items: center;
+      padding-block: 4rem 7rem;
+    }
+    .hero {
+      width: 100%;
+      max-width: var(--content-width);
+      text-align: center;
+    }
+    h1 {
+      margin: 0;
+      font-size: 3rem;
+      line-height: 1.13;
+      font-weight: 700;
+      letter-spacing: -.045em;
+      text-wrap: balance;
+    }
+    .hero p {
+      margin: var(--space) auto 0;
+      max-width: 34rem;
+      font-size: 1.125rem;
+      color: var(--muted);
+      text-wrap: pretty;
+    }
+    .actions {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: .75rem;
+      margin-top: var(--space);
+    }
+    .button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      font: 500 .9375rem/1.25 var(--font);
+      text-decoration: none;
+      padding: .75rem 1.25rem;
+      border: 1px solid transparent;
+      border-radius: var(--radius);
+      cursor: pointer;
+    }
+    .button-primary {
+      background: var(--primary);
+      color: var(--primary-foreground);
+    }
+    .button-primary:hover { background: var(--primary-hover); }
+    .button-secondary {
+      color: var(--foreground);
+      background: var(--background);
+      border-color: var(--border);
+    }
+    .button-secondary:hover { background: var(--surface); }
+    :focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
+    dialog {
+      width: min(24rem, calc(100% - 3rem));
+      border: 1px solid var(--border);
+      border-radius: .75rem;
+      padding: 1.5rem;
+      color: var(--foreground);
+      background: var(--background);
+    }
+    dialog::backdrop { background: rgba(0,0,0,.5); }
+    dialog h2 { font-size: 1.5rem; line-height: 1.2; margin: 0 0 .75rem; }
+    dialog p { color: var(--muted); margin: 0 0 1.5rem; }
+    @media (max-width: 640px) {
+      .container { padding-inline: 1.5rem; }
+      h1 { font-size: 2.25rem; }
+      .hero p { font-size: 1rem; }
+      main { padding-block: 3rem 5rem; }
+    }
+  </style>
+</head>
+<body>
+
+  <main class="container">
+    <section class="hero" aria-labelledby="headline">
+      <h1 id="headline">A community of students, supporting one another.</h1>
+      <p>Share what you build, discover what others are creating, and help student projects reach more people.</p>
+      <div class="actions">
+        <!-- Replace with the corresponding application routes when auth is ready. -->
+        <a class="button button-primary" href="/signup" data-preview="Join the community">Join the community</a>
+        <a class="button button-secondary" href="/signin" data-preview="Sign in">Sign in</a>
+      </div>
+    </section>
+  </main>
+
+  <!-- Preview-only dialog. Remove it once your auth routes are implemented. -->
+  <dialog id="preview-dialog" aria-labelledby="dialog-title">
+    <h2 id="dialog-title"></h2>
+    <p>Account access will be available when Lift launches.</p>
+    <form method="dialog">
+      <button class="button button-primary">Close</button>
+    </form>
+  </dialog>
+  <script>
+    // In a downloaded HTML preview, avoid navigating to nonexistent local routes.
+    // When hosted by the app, the links navigate normally.
+    if (location.protocol === "file:") {
+      document.querySelector(".wordmark").setAttribute("href", "#");
+      const dialog = document.getElementById("preview-dialog");
+      document.querySelectorAll("[data-preview]").forEach(link => {
+        link.addEventListener("click", event => {
+          event.preventDefault();
+          document.getElementById("dialog-title").textContent = link.dataset.preview;
+          dialog.showModal();
+        });
+      });
+    }
+  </script>
+</body>
+</html>
