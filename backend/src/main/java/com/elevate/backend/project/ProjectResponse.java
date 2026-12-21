@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.UUID;
 
 public record ProjectResponse(UUID id, String title, String description, String githubUrl, String instagramUrl,
-		List<String> tags, Owner owner, Instant createdAt, Instant updatedAt) {
+		List<TagResponse> tags, Owner owner, Instant createdAt, Instant updatedAt) {
 
 	public record Owner(UUID id, String githubLogin, String displayName, String avatarUrl, String profileUrl) {
 
@@ -20,13 +20,13 @@ public record ProjectResponse(UUID id, String title, String description, String 
 	}
 
 	public static ProjectResponse from(Project project) {
-		List<String> tagNames = project.getTags()
+		List<TagResponse> tagResponses = project.getTags()
 			.stream()
-			.map(Tag::getName)
-			.sorted(Comparator.naturalOrder())
+			.sorted(Comparator.comparing(Tag::getLabel, String.CASE_INSENSITIVE_ORDER))
+			.map(TagResponse::from)
 			.toList();
 		return new ProjectResponse(project.getId(), project.getTitle(), project.getDescription(),
-				project.getGithubUrl(), project.getInstagramUrl(), tagNames, Owner.from(project.getOwner()),
+				project.getGithubUrl(), project.getInstagramUrl(), tagResponses, Owner.from(project.getOwner()),
 				project.getCreatedAt(), project.getUpdatedAt());
 	}
 

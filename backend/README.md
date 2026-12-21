@@ -39,10 +39,11 @@ Sign-in uses the GitHub App's OAuth flow. In the GitHub App settings, set the ca
 
 - `GET /api/projects` – list projects (public)
 - `GET /api/projects/{id}` – project details (public)
-- `POST /api/projects` – create a project (authenticated; free accounts limited to 1)
+- `POST /api/projects` – create a project (authenticated; free accounts limited to 1; tags must exist in the predefined library)
 - `PUT /api/projects/{id}` – update a project (owner only)
 - `DELETE /api/projects/{id}` – delete a project (owner only)
-- `GET /api/users/{githubLogin}` – public profile with projects
+- `GET /api/users/{githubLogin}` – public profile with projects (public)
+- `GET /api/tags?q=&facet=&limit=` – search predefined tags (public; `limit` max 50)
 
 Run tests (requires Docker for Testcontainers):
 

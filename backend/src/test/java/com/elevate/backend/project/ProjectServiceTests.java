@@ -33,17 +33,21 @@ class ProjectServiceTests {
 	private UserRepository userRepository;
 
 	@Test
-	void createNormalizesTagsAndReturnsProject() {
+	void createWithPredefinedTagsDeduplicatesAndReturnsProject() {
 		User owner = userService.syncGitHubProfile(900001L, "builder-one", "Builder One",
 				"https://github.com/builder-one", "https://avatars.githubusercontent.com/u/900001");
 
 		ProjectResponse project = projectService.create(owner, new ProjectRequest("  My App  ", " A cool project ",
-				"https://github.com/builder-one/my-app", null, List.of("Machine Learning", "Web Dev", "web-dev")));
+				"https://github.com/builder-one/my-app", null,
+				List.of("machine-learning", "web-development", "web-development")));
 
 		assertThat(project.id()).isNotNull();
 		assertThat(project.title()).isEqualTo("My App");
 		assertThat(project.description()).isEqualTo("A cool project");
-		assertThat(project.tags()).containsExactly("machine-learning", "web-dev");
+		assertThat(project.tags()).extracting(TagResponse::name)
+			.containsExactly("machine-learning", "web-development");
+		assertThat(project.tags()).extracting(TagResponse::label)
+			.containsExactly("Machine Learning", "Web Development");
 		assertThat(project.owner().githubLogin()).isEqualTo("builder-one");
 	}
 
@@ -53,6 +57,7 @@ class ProjectServiceTests {
 				"https://github.com/builder-two", null);
 		ProjectRequest request = new ProjectRequest("First", "Description", "https://github.com/builder-two/first",
 				null, List.of("java"));
+
 		projectService.create(owner, request);
 
 		assertThatThrownBy(() -> projectService.create(owner, request))
@@ -79,7 +84,7 @@ class ProjectServiceTests {
 				"https://github.com/builder-three/mine", null, List.of("go")));
 
 		ProjectRequest update = new ProjectRequest("Updated", "New description",
-				"https://github.com/builder-three/mine", "https://instagram.com/reel/xyz/", List.of("go", "api"));
+				"https://github.com/builder-three/mine", "https://instagram.com/reel/xyz/", List.of("go", "docker"));
 
 		assertThatThrownBy(() -> projectService.update(other, project.id(), update))
 			.isInstanceOf(ResponseStatusException.class)
@@ -120,6 +125,12 @@ class ProjectServiceTests {
 
 		assertThatThrownBy(() -> projectService.create(owner,
 				new ProjectRequest("Bad", "Description", null, null, List.of("java"))))
+			.isInstanceOf(ResponseStatusException.class)
+			.hasFieldOrPropertyWithValue("statusCode", HttpStatus.BAD_REQUEST);
+
+		assertThatThrownBy(() -> projectService.create(owner,
+				new ProjectRequest("Bad", "Description", "https://github.com/builder-five/bad", null,
+						List.of("not-a-real-tag-xyz"))))
 			.isInstanceOf(ResponseStatusException.class)
 			.hasFieldOrPropertyWithValue("statusCode", HttpStatus.BAD_REQUEST);
 	}

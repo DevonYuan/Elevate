@@ -18,11 +18,22 @@ public class Tag {
 	@Column(nullable = false, unique = true, length = 50)
 	private String name;
 
-	protected Tag() {
-	}
+	@Column(nullable = false, length = 120)
+	private String label;
 
-	public Tag(String name) {
-		this.name = name;
+	@Column(nullable = false, length = 30)
+	private String facet;
+
+	@Column(length = 500)
+	private String description;
+
+	@Column(nullable = false, length = 30)
+	private String source;
+
+	@Column(name = "search_terms", length = 1000)
+	private String searchTerms;
+
+	protected Tag() {
 	}
 
 	public Long getId() {
@@ -31,6 +42,26 @@ public class Tag {
 
 	public String getName() {
 		return name;
+	}
+
+	public String getLabel() {
+		return label;
+	}
+
+	public String getFacet() {
+		return facet;
+	}
+
+	public String getDescription() {
+		return description;
+	}
+
+	public String getSource() {
+		return source;
+	}
+
+	public String getSearchTerms() {
+		return searchTerms;
 	}
 
 	@Override

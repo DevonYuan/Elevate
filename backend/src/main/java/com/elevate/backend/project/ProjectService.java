@@ -12,18 +12,14 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Service
 public class ProjectService {
 
 	public static final int FREE_PROJECT_LIMIT = 1;
-
-	private static final int MAX_TAG_LENGTH = 30;
 
 	private final ProjectRepository projects;
 
@@ -95,42 +91,24 @@ public class ProjectService {
 	private Set<Tag> resolveTags(List<String> rawTags) {
 		Set<String> names = new LinkedHashSet<>();
 		for (String rawTag : rawTags) {
-			names.add(normalizeTag(rawTag));
+			String normalized = rawTag.trim().toLowerCase(Locale.ROOT);
+			if (normalized.isEmpty()) {
+				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tag names cannot be blank");
+			}
+			names.add(normalized);
 			if (names.size() > 5) {
 				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A project can have at most 5 tags");
 			}
 		}
 
-		Map<String, Tag> existing = tags.findByNameIn(names)
-			.stream()
-			.collect(Collectors.toMap(Tag::getName, Function.identity()));
-		List<Tag> missing = new ArrayList<>();
-		for (String name : names) {
-			if (!existing.containsKey(name)) {
-				missing.add(new Tag(name));
-			}
-		}
-		if (!missing.isEmpty()) {
-			tags.saveAll(missing).forEach(tag -> existing.put(tag.getName(), tag));
-		}
-
-		Set<Tag> result = new LinkedHashSet<>();
-		for (String name : names) {
-			result.add(existing.get(name));
-		}
-		return result;
-	}
-
-	private String normalizeTag(String rawTag) {
-		String normalized = rawTag.trim()
-			.toLowerCase(Locale.ROOT)
-			.replaceAll("[^a-z0-9]+", "-")
-			.replaceAll("^-+|-+$", "");
-		if (normalized.isEmpty() || normalized.length() > MAX_TAG_LENGTH) {
+		List<Tag> found = tags.findByNameIn(names);
+		Set<String> foundNames = found.stream().map(Tag::getName).collect(Collectors.toSet());
+		List<String> unknown = names.stream().filter(name -> !foundNames.contains(name)).toList();
+		if (!unknown.isEmpty()) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-					"Tags must contain letters or numbers and be at most 30 characters");
+					"Unknown tags: " + String.join(", ", unknown) + ". Pick tags from the predefined library.");
 		}
-		return normalized;
+		return new LinkedHashSet<>(found);
 	}
 
 	private Links validateLinks(String rawGithubUrl, String rawInstagramUrl) {

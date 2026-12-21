@@ -17,13 +17,21 @@ export type ProjectOwner = {
   profileUrl: string
 }
 
+export type Tag = {
+  name: string
+  label: string
+  facet: string
+  description: string | null
+  source: string
+}
+
 export type Project = {
   id: string
   title: string
   description: string
   githubUrl: string | null
   instagramUrl: string | null
-  tags: string[]
+  tags: Tag[]
   owner: ProjectOwner
   createdAt: string
   updatedAt: string

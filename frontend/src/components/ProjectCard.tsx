@@ -26,8 +26,8 @@ function ProjectCard({ project, onEdit, onDelete, deleting = false }: Props) {
 
       <div className="tag-list">
         {project.tags.map((tag) => (
-          <span className="tag" key={tag}>
-            #{tag}
+          <span className="tag" key={tag.name} title={tag.description ?? tag.facet}>
+            #{tag.label}
           </span>
         ))}
       </div>

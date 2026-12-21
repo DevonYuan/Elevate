@@ -73,6 +73,16 @@ npm run dev
 
 The frontend runs at http://localhost:5173 and proxies `/api`, `/oauth2`, and `/login` to the backend at http://localhost:8080. Other commands: `npm run build` (type-check and production build) and `npm run lint`.
 
+## Tag Library
+
+Users do not create their own tags; they search and select from a predefined library seeded into PostgreSQL by Flyway (`V6__seed_tag_library.sql`). The library currently contains ~1,670 tags generated from open software taxonomies:
+
+- [OSS Taxonomy](https://github.com/ecosyste-ms/oss-taxonomy) (CC0 1.0) — project classification facets: domain, function, layer, role, audience, technology
+- [Devicon](https://github.com/devicons/devicon) (MIT) — technologies, frameworks and tools
+- [GitHub Linguist](https://github.com/github-linguist/linguist) (MIT) — programming languages
+
+To refresh the library from the upstream sources, run `python3 scripts/generate_tag_library.py` and ship the output as a new Flyway migration version.
+
 ## GitHub Integration
 
 - Allow users to authenticate using GitHub.

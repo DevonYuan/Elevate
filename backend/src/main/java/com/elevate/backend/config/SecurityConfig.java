@@ -20,7 +20,9 @@ public class SecurityConfig {
 		http.csrf(AbstractHttpConfigurer::disable)
 			.authorizeHttpRequests(auth -> auth
 				.requestMatchers("/actuator/health", "/actuator/info", "/error").permitAll()
-				.requestMatchers(HttpMethod.GET, "/api/projects", "/api/projects/**", "/api/users/**").permitAll()
+				.requestMatchers(HttpMethod.GET, "/api/projects", "/api/projects/**", "/api/users/**", "/api/tags",
+						"/api/tags/**")
+				.permitAll()
 				.anyRequest().authenticated())
 			.oauth2Login(oauth2 -> oauth2
 				.userInfoEndpoint(userInfo -> userInfo.userService(gitHubOAuth2UserService))

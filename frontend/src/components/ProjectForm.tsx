@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
-import type { Project, ProjectPayload } from '../types'
+import TagPicker from './TagPicker'
+import type { Project, ProjectPayload, Tag } from '../types'
 
 type Props = {
   initial?: Project
@@ -13,18 +14,13 @@ function ProjectForm({ initial, submitLabel, onSubmit, onCancel }: Props) {
   const [description, setDescription] = useState(initial?.description ?? '')
   const [githubUrl, setGithubUrl] = useState(initial?.githubUrl ?? '')
   const [instagramUrl, setInstagramUrl] = useState(initial?.instagramUrl ?? '')
-  const [tags, setTags] = useState(initial?.tags.join(', ') ?? '')
+  const [selectedTags, setSelectedTags] = useState<Tag[]>(initial?.tags ?? [])
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
     setError(null)
-
-    const tagList = tags
-      .split(',')
-      .map((tag) => tag.trim())
-      .filter(Boolean)
 
     if (!title.trim() || !description.trim()) {
       setError('Title and description are required.')
@@ -34,7 +30,7 @@ function ProjectForm({ initial, submitLabel, onSubmit, onCancel }: Props) {
       setError('Add at least a GitHub repository link or an Instagram post link.')
       return
     }
-    if (tagList.length < 1 || tagList.length > 5) {
+    if (selectedTags.length < 1 || selectedTags.length > 5) {
       setError('Add between 1 and 5 tags.')
       return
     }
@@ -46,14 +42,14 @@ function ProjectForm({ initial, submitLabel, onSubmit, onCancel }: Props) {
         description: description.trim(),
         githubUrl: githubUrl.trim() || null,
         instagramUrl: instagramUrl.trim() || null,
-        tags: tagList,
+        tags: selectedTags.map((tag) => tag.name),
       })
       if (!initial) {
         setTitle('')
         setDescription('')
         setGithubUrl('')
         setInstagramUrl('')
-        setTags('')
+        setSelectedTags([])
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong.')
@@ -110,15 +106,10 @@ function ProjectForm({ initial, submitLabel, onSubmit, onCancel }: Props) {
         />
       </label>
 
-      <label>
-        Tags (comma separated, 1–5)
-        <input
-          type="text"
-          value={tags}
-          onChange={(event) => setTags(event.target.value)}
-          placeholder="react, machine-learning, web"
-        />
-      </label>
+      <div className="form-field">
+        <span className="field-label">Tags</span>
+        <TagPicker selected={selectedTags} onChange={setSelectedTags} />
+      </div>
 
       {error && <p className="form-error">{error}</p>}
 

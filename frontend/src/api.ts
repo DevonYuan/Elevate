@@ -1,4 +1,4 @@
-import type { Project, ProjectPayload, User, UserProfile } from './types'
+import type { Project, ProjectPayload, Tag, User, UserProfile } from './types'
 
 export class ApiError extends Error {
   status: number
@@ -46,6 +46,11 @@ export function getMe(): Promise<User> {
 
 export function getProfile(githubLogin: string): Promise<UserProfile> {
   return apiFetch<UserProfile>(`/api/users/${encodeURIComponent(githubLogin)}`)
+}
+
+export function searchTags(query: string, signal?: AbortSignal): Promise<Tag[]> {
+  const params = new URLSearchParams({ q: query, limit: '20' })
+  return apiFetch<Tag[]>(`/api/tags?${params.toString()}`, { signal })
 }
 
 export function createProject(payload: ProjectPayload): Promise<Project> {
