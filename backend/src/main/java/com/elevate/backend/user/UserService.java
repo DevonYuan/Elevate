@@ -27,4 +27,9 @@ public class UserService {
 		return users.findByGithubId(githubId);
 	}
 
+	@Transactional(readOnly = true)
+	public Optional<User> findByGitHubLogin(String githubLogin) {
+		return users.findByGithubLoginIgnoreCase(githubLogin);
+	}
+
 }

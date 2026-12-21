@@ -35,6 +35,15 @@ Sign-in uses the GitHub App's OAuth flow. In the GitHub App settings, set the ca
 - Current user: `GET /api/auth/me`
 - Sign out: `POST /api/auth/logout`
 
+## Projects API
+
+- `GET /api/projects` – list projects (public)
+- `GET /api/projects/{id}` – project details (public)
+- `POST /api/projects` – create a project (authenticated; free accounts limited to 1)
+- `PUT /api/projects/{id}` – update a project (owner only)
+- `DELETE /api/projects/{id}` – delete a project (owner only)
+- `GET /api/users/{githubLogin}` – public profile with projects
+
 Run tests (requires Docker for Testcontainers):
 
 ```sh

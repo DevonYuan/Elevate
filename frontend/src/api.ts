@@ -1,0 +1,74 @@
+import type { Project, ProjectPayload, User, UserProfile } from './types'
+
+export class ApiError extends Error {
+  status: number
+
+  constructor(message: string, status: number) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+  }
+}
+
+async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(path, {
+    credentials: 'include',
+    ...init,
+    headers: {
+      ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
+      ...init?.headers,
+    },
+  })
+
+  if (res.status === 204) {
+    return undefined as T
+  }
+
+  if (!res.ok) {
+    let message = `Request failed (${res.status})`
+    try {
+      const body = await res.json()
+      if (typeof body.detail === 'string') message = body.detail
+      else if (typeof body.message === 'string') message = body.message
+      else if (typeof body.title === 'string') message = body.title
+    } catch {
+      // ignore non-JSON error bodies
+    }
+    throw new ApiError(message, res.status)
+  }
+
+  return res.json() as Promise<T>
+}
+
+export function getMe(): Promise<User> {
+  return apiFetch<User>('/api/auth/me')
+}
+
+export function getProfile(githubLogin: string): Promise<UserProfile> {
+  return apiFetch<UserProfile>(`/api/users/${encodeURIComponent(githubLogin)}`)
+}
+
+export function createProject(payload: ProjectPayload): Promise<Project> {
+  return apiFetch<Project>('/api/projects', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export function updateProject(id: string, payload: ProjectPayload): Promise<Project> {
+  return apiFetch<Project>(`/api/projects/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  })
+}
+
+export function deleteProject(id: string): Promise<void> {
+  return apiFetch<void>(`/api/projects/${id}`, { method: 'DELETE' })
+}
+
+export async function logout(): Promise<void> {
+  const res = await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' })
+  if (!res.ok) {
+    throw new ApiError(`Sign out failed (${res.status})`, res.status)
+  }
+}

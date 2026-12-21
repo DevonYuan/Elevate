@@ -35,6 +35,9 @@ public class User {
 	@Column(name = "avatar_url", length = 512)
 	private String avatarUrl;
 
+	@Column(name = "is_premium", nullable = false)
+	private boolean premium;
+
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
 
@@ -89,6 +92,14 @@ public class User {
 
 	public String getAvatarUrl() {
 		return avatarUrl;
+	}
+
+	public boolean isPremium() {
+		return premium;
+	}
+
+	public void setPremium(boolean premium) {
+		this.premium = premium;
 	}
 
 	public Instant getCreatedAt() {

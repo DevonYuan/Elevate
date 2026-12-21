@@ -9,4 +9,6 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
 	Optional<User> findByGithubId(long githubId);
 
+	Optional<User> findByGithubLoginIgnoreCase(String githubLogin);
+
 }

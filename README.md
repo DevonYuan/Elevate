@@ -56,9 +56,9 @@ The application will initially use a modular monolith, with a React frontend com
 
 ## Development Roadmap
 
-- [ ] Set up the React frontend, Spring Boot backend and PostgreSQL database.
-- [ ] Implement GitHub authentication and profile synchronization.
-- [ ] Implement user profiles and project submission, editing and deletion.
+- [x] Set up the React frontend, Spring Boot backend and PostgreSQL database.
+- [x] Implement GitHub authentication and profile synchronization.
+- [x] Implement user profiles and project submission, editing and deletion.
 - [ ] Implement the project feed, search and tag filtering.
 - [ ] Implement on-platform activity tracking with duplicate prevention, distinguishing measured visits and clicks from external metrics.
 - [ ] Integrate GitHub repository statistics and Instagram project links.
