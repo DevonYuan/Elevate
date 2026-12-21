@@ -1,6 +1,8 @@
 spring:
   application:
     name: elevate-backend
+  config:
+    import: optional:file:./.env[.properties]
   datasource:
     url: jdbc:postgresql://${SUPABASE_HOST:localhost}:${SUPABASE_PORT_NUMBER:5432}/${SUPABASE_DATABASE:elevate}?sslmode=${SUPABASE_SSLMODE:prefer}
     username: ${SUPABASE_USER:elevate}
@@ -12,6 +14,27 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+    # Supabase's public schema contains a default function, so baseline it before migrating
+    baseline-on-migrate: true
+  security:
+    oauth2:
+      client:
+        registration:
+          github-app:
+            client-id: ${GITHUB_CLIENT_ID:}
+            client-secret: ${GITHUB_CLIENT_SECRET:}
+            authorization-grant-type: authorization_code
+            client-authentication-method: client_secret_post
+            redirect-uri: ${GITHUB_REDIRECT_URI:{baseUrl}/login/oauth2/code/github-app}
+        provider:
+          github-app:
+            authorization-uri: https://github.com/login/oauth/authorize
+            token-uri: https://github.com/login/oauth/access_token
+            user-info-uri: https://api.github.com/user
+            user-name-attribute: id
+
+app:
+  frontend-url: ${FRONTEND_URL:http://localhost:5173/}
 
 server:
   port: ${SERVER_PORT:8080}
