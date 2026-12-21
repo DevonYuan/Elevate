@@ -39,6 +39,40 @@ Proposed supporting technologies: TypeScript and Vite for the frontend, Spring S
 
 The application will initially use a modular monolith, with a React frontend communicating with a single Spring Boot backend. The backend will handle authentication, users, projects, community activity and external platform integrations through separate modules. PostgreSQL will store application data.
 
+## Running Locally
+
+Prerequisites: Java 21+ (the Maven wrapper is included), Node.js and npm, a Supabase project, and a GitHub App for sign-in. Docker is only required to run the backend tests (Testcontainers).
+
+### Backend
+
+```sh
+cd backend
+cp .env.example .env   # once: fill in Supabase connection and GitHub App OAuth values
+./mvnw spring-boot:run
+```
+
+- `backend/.env` is loaded automatically; no need to export variables manually.
+- Flyway migrations run on startup, and the API listens on http://localhost:8080.
+- Set your GitHub App callback URL to `http://localhost:8080/login/oauth2/code/github-app`.
+- Supabase's direct database host is IPv6-only; if your network lacks IPv6, use the session pooler connection details (host `aws-<n>-<region>.pooler.supabase.com`, port `5432`, user `postgres.<project-ref>`).
+
+Run backend tests (requires Docker):
+
+```sh
+cd backend
+./mvnw test
+```
+
+### Frontend
+
+```sh
+cd frontend
+npm install
+npm run dev
+```
+
+The frontend runs at http://localhost:5173 and proxies `/api`, `/oauth2`, and `/login` to the backend at http://localhost:8080. Other commands: `npm run build` (type-check and production build) and `npm run lint`.
+
 ## GitHub Integration
 
 - Allow users to authenticate using GitHub.

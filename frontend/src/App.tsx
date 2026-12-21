@@ -115,11 +115,10 @@ function App() {
   if (session.status === 'signed-out') {
     return (
       <main className="landing">
-        <div className="brand">✳ Elevate</div>
         <h1>
           A community of students,
           <br />
-          <em>supporting one another.</em>
+          supporting one another.
         </h1>
         <p className="landing-copy">
           Share what you build, discover what others are creating, and help student projects reach more
@@ -138,7 +137,6 @@ function App() {
   return (
     <div className="page">
       <header className="topbar">
-        <span className="brand small">✳ Elevate</span>
         <div className="topbar-right">
           {profile && (
             <div className="user-chip">

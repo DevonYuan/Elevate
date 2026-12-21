@@ -1,14 +1,15 @@
 :root {
-  --text: #303833;
-  --muted: #626b60;
-  --bg: #faf9f5;
+  --text: #000000;
+  --muted: #525252;
+  --bg: #ffffff;
   --surface: #ffffff;
-  --border: #dcdcd2;
-  --accent: #34483a;
-  --accent-hover: #2a3b2f;
-  --danger: #a03a33;
+  --border: #e5e7eb;
+  --accent: #000000;
+  --accent-hover: #262626;
+  --danger: #000000;
 
-  font-family: 'Geist', Inter, system-ui, 'Segoe UI', Roboto, sans-serif;
+  color-scheme: light;
+  font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
   color: var(--text);
   background: var(--bg);
   line-height: 1.5;
@@ -21,7 +22,10 @@ body {
 }
 
 #root {
-  min-height: 100svh;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 0 1.5rem;
+  box-sizing: border-box;
 }
 
 button,

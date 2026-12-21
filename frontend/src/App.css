@@ -1,47 +1,29 @@
 .landing {
-  max-width: 760px;
-  margin: 0 auto;
-  padding: 6rem 1.5rem 4rem;
-  text-align: center;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 1rem;
-}
-
-.brand {
-  font-weight: 700;
-  font-size: 1.5rem;
-  letter-spacing: -0.04em;
-}
-
-.brand.small {
-  font-size: 1.15rem;
+  padding: 5rem 0 4rem;
+  text-align: center;
 }
 
 .landing h1 {
-  margin: 0.5rem 0 0;
-  font-size: clamp(2.4rem, 6vw, 3.8rem);
-  line-height: 1.04;
-  letter-spacing: -0.05em;
-  font-weight: 500;
-}
-
-.landing h1 em {
-  font-family: 'Instrument Serif', Georgia, serif;
-  font-weight: 400;
-  color: #526b56;
+  margin: 0;
+  font-size: clamp(2rem, 6vw, 3rem);
+  line-height: 1.12;
+  letter-spacing: -0.04em;
+  font-weight: 700;
 }
 
 .landing-copy {
   max-width: 440px;
-  margin: 0.25rem 0 1rem;
+  margin: 0 0 0.5rem;
   color: var(--muted);
 }
 
 .button {
   display: inline-block;
-  padding: 0.6rem 1.3rem;
+  padding: 0.65rem 1.25rem;
   border-radius: 999px;
   border: 1px solid var(--accent);
   background: var(--accent);
@@ -49,7 +31,6 @@
   font-size: 0.95rem;
   text-decoration: none;
   cursor: pointer;
-  transition: background 0.15s ease, transform 0.15s ease;
 }
 
 .button:hover:not(:disabled) {
@@ -63,23 +44,23 @@
 
 .button.secondary {
   background: transparent;
-  color: var(--accent);
+  color: var(--text);
   border-color: var(--border);
 }
 
 .button.secondary:hover:not(:disabled) {
-  background: #f0efe7;
+  background: #f3f4f6;
 }
 
 .button.ghost {
   background: transparent;
   border-color: transparent;
-  color: var(--accent);
+  color: var(--text);
   padding: 0.35rem 0.65rem;
 }
 
 .button.ghost:hover:not(:disabled) {
-  background: #f0efe7;
+  background: #f3f4f6;
 }
 
 .button.ghost.danger {
@@ -87,9 +68,7 @@
 }
 
 .page {
-  max-width: 820px;
-  margin: 0 auto;
-  padding: 0 1.5rem 4rem;
+  padding-bottom: 4rem;
 }
 
 .topbar {
@@ -105,7 +84,7 @@
   display: flex;
   align-items: center;
   gap: 0.75rem;
-}
+}flex-end
 
 .user-chip {
   display: flex;
@@ -117,6 +96,7 @@
   display: flex;
   flex-direction: column;
   line-height: 1.25;
+  text-align: left;
 }
 
 .user-name {
@@ -125,6 +105,8 @@
 }
 
 .avatar {
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
 }
 
@@ -139,6 +121,7 @@
   flex-direction: column;
   gap: 1.25rem;
   padding-top: 2rem;
+  text-align: left;
 }
 
 .dashboard-head {
@@ -161,7 +144,7 @@
 .empty-state {
   padding: 2rem 1.5rem;
   border: 1px dashed var(--border);
-  border-radius: 14px;
+  border-radius: 12px;
   text-align: center;
 }
 
@@ -171,7 +154,7 @@
 
 .project-card {
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--surface);
   padding: 1.25rem 1.4rem;
   display: flex;
@@ -213,8 +196,8 @@
   font-size: 0.78rem;
   padding: 0.15rem 0.55rem;
   border-radius: 999px;
-  background: #eef1ea;
-  color: var(--accent);
+  background: #f3f4f6;
+  color: #374151;
 }
 
 .project-links {
@@ -227,12 +210,12 @@
 .project-links a {
   color: var(--accent);
   text-decoration: none;
-  border-bottom: 1px solid #9fb0a0;
+  border-bottom: 1px solid #9ca3af;
 }
 
 .project-form {
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--surface);
   padding: 1.4rem;
   display: flex;
@@ -258,13 +241,13 @@
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 0.55rem 0.7rem;
-  background: #fcfcfa;
+  background: var(--surface);
   color: var(--text);
 }
 
 .project-form input:focus,
 .project-form textarea:focus {
-  outline: 2px solid #9fb0a0;
+  outline: 2px solid #737373;
   outline-offset: 1px;
   border-color: transparent;
 }
