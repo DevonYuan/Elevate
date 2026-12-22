@@ -5,6 +5,7 @@ import type { Project } from '../types'
 
 type Props = {
   project: Project
+  onPress?: () => void
   onEdit?: () => void
   onDelete?: () => void
   deleting?: boolean
@@ -19,6 +20,7 @@ function openLink(url: string) {
 
 function ProjectCard({
   project,
+  onPress,
   onEdit,
   onDelete,
   deleting = false,
@@ -31,7 +33,13 @@ function ProjectCard({
   const hasActions = Boolean(onEdit || onDelete)
 
   return (
-    <View style={styles.card}>
+    <Pressable
+      disabled={!onPress}
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityLabel={onPress ? `View details for ${project.title}` : undefined}
+      onPress={onPress}
+      style={({ pressed }) => [styles.card, pressed && onPress && styles.cardPressed]}
+    >
       {showOwner && (
         <View style={styles.ownerRow}>
           {owner.avatarUrl ? (
@@ -51,7 +59,10 @@ function ProjectCard({
             </Text>
             <Pressable
               accessibilityRole="link"
-              onPress={() => openLink(owner.profileUrl)}
+              onPress={(event) => {
+                event.stopPropagation()
+                openLink(owner.profileUrl)
+              }}
               hitSlop={8}
             >
               <Text style={styles.ownerLogin}>@{owner.githubLogin}</Text>
@@ -111,13 +122,16 @@ function ProjectCard({
       <View style={styles.links}>
         <Pressable
           accessibilityRole="link"
-          onPress={() => openLink(githubUrl)}
+          onPress={(event) => {
+            event.stopPropagation()
+            openLink(githubUrl)
+          }}
           hitSlop={8}
         >
           <Text style={styles.link}>GitHub repository ↗</Text>
         </Pressable>
       </View>
-    </View>
+    </Pressable>
   )
 }
 
@@ -130,6 +144,9 @@ const styles = StyleSheet.create({
     paddingVertical: 20,
     paddingHorizontal: 22,
     gap: 12,
+  },
+  cardPressed: {
+    opacity: 0.92,
   },
   ownerRow: {
     flexDirection: 'row',

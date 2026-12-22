@@ -9,7 +9,11 @@ import type { Project, Tag } from '../types'
 
 const PAGE_SIZE = 10
 
-function ExploreFeed() {
+type Props = {
+  onSelectProject?: (project: Project) => void
+}
+
+function ExploreFeed({ onSelectProject }: Props) {
   const [query, setQuery] = useState('')
   const [selectedTags, setSelectedTags] = useState<Tag[]>([])
   const [items, setItems] = useState<Project[]>([])
@@ -154,7 +158,12 @@ function ExploreFeed() {
       {!loading && items.length > 0 && (
         <View style={styles.list}>
           {items.map((project) => (
-            <ProjectCard key={project.id} project={project} showOwner />
+            <ProjectCard
+              key={project.id}
+              project={project}
+              showOwner
+              onPress={onSelectProject ? () => onSelectProject(project) : undefined}
+            />
           ))}
         </View>
       )}

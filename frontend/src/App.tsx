@@ -26,9 +26,10 @@ import {
 import Button from './components/Button'
 import ExploreFeed from './components/ExploreFeed'
 import ProjectCard from './components/ProjectCard'
+import ProjectDetailModal from './components/ProjectDetailModal'
 import ProjectForm from './components/ProjectForm'
 import { colors, layout } from './theme'
-import type { ProjectImageChanges, ProjectPayload, UserProfile } from './types'
+import type { Project, ProjectImageChanges, ProjectPayload, UserProfile } from './types'
 
 type SessionState =
   | { status: 'loading' }
@@ -69,6 +70,8 @@ function App() {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [view, setView] = useState<MainView>('projects')
+  const [selectedProject, setSelectedProject] = useState<Project | null>(null)
+  const closeProjectModal = useCallback(() => setSelectedProject(null), [])
 
   useEffect(() => {
     let cancelled = false
@@ -127,6 +130,7 @@ function App() {
     setShowForm(false)
     setEditingId(null)
     setView('projects')
+    setSelectedProject(null)
     setActionError(null)
   }
 
@@ -205,7 +209,7 @@ function App() {
                   <Button label="Sign in with GitHub" onPress={openSignIn} style={styles.landingButton} />
                 </View>
                 <View style={styles.publicExplore}>
-                  <ExploreFeed />
+                  <ExploreFeed onSelectProject={setSelectedProject} />
                 </View>
               </>
             )}
@@ -318,8 +322,9 @@ function App() {
                           />
                         ) : (
                           <ProjectCard
-                              key={project.id}
+                            key={project.id}
                             project={project}
+                            onPress={() => setSelectedProject(project)}
                             deleting={deletingId === project.id}
                             onEdit={() => {
                               setEditingId(project.id)
@@ -349,7 +354,7 @@ function App() {
                 </View>
                 ) : (
                   <View style={styles.exploreView}>
-                    <ExploreFeed />
+                    <ExploreFeed onSelectProject={setSelectedProject} />
                   </View>
                 )}
               </View>
@@ -357,6 +362,7 @@ function App() {
           </View>
         </ScrollView>
       </SafeAreaView>
+      <ProjectDetailModal project={selectedProject} onClose={closeProjectModal} />
     </SafeAreaProvider>
   )
 }

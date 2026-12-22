@@ -110,7 +110,7 @@ Responses are currently ordered newest first and have the shape:
 { "items": [], "page": 0, "size": 20, "total": 0, "hasMore": false }
 ```
 
-On the frontend, the Explore feed (`frontend/src/components/ExploreFeed.tsx`) provides debounced text search, tag filters backed by the predefined tag library, result counts, and "Load more" pagination. It is available to signed-out visitors below the landing hero and to signed-in users via the Explore tab.
+On the frontend, the Explore feed (`frontend/src/components/ExploreFeed.tsx`) provides debounced text search, tag filters backed by the predefined tag library, result counts, and "Load more" pagination. It is available to signed-out visitors below the landing hero and to signed-in users via the Explore tab. Clicking a project card opens a large detail modal (`ProjectDetailModal.tsx`) over a dimmed, blurred backdrop; it closes via the close button, clicking outside the panel, or Escape on web.
 
 ## Project Images
 

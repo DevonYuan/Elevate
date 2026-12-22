@@ -23,6 +23,7 @@ The direct dependencies declared in `package.json` are:
 | Package | Purpose |
 | --- | --- |
 | `expo` | Expo SDK (Metro bundler, CLI, runtime) |
+| `expo-blur` | Blurred backdrop for the project detail modal |
 | `expo-image-picker` | Selecting up to 3 project images on web and native |
 | `expo-status-bar` | Status bar control that works across platforms |
 | `react` / `react-dom` | React renderer and web renderer |
@@ -72,7 +73,7 @@ The app runs at http://localhost:8081. It calls the backend at http://localhost:
 - `src/App.tsx` — landing page and signed-in dashboard.
 - `src/api.ts` — API client, backend base URL, and GitHub sign-in URL. This is the single place to adjust when moving to a different host or native auth.
 - `src/theme.ts` — shared colors and layout constants.
-- `src/components/` — `Button`, `ExploreFeed`, `ProjectCard`, `ProjectForm`, `TagPicker` (all React Native components). `ExploreFeed` is the public project feed with debounced search, tag filtering, and pagination.
+- `src/components/` — `Button`, `ExploreFeed`, `ProjectCard`, `ProjectDetailModal`, `ProjectForm`, `TagPicker` (all React Native components). `ExploreFeed` is the public project feed with debounced search, tag filtering, and pagination. Clicking a card opens `ProjectDetailModal`, a large detail view over a blurred, dimmed backdrop. `ProjectForm` supports selecting up to 3 images via `expo-image-picker`.
 - `src/types.ts` — shared API types.
 - `app.json` — Expo app configuration (name, icons, web settings).
 - `env.d.ts` — typing for `EXPO_PUBLIC_*` environment variables.

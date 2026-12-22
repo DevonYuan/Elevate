@@ -43,7 +43,10 @@ function Button({ label, onPress, variant = 'primary', disabled = false, style }
       accessibilityRole="button"
       accessibilityState={{ disabled }}
       disabled={disabled}
-      onPress={onPress}
+      onPress={(event) => {
+        event.stopPropagation()
+        onPress()
+      }}
       style={({ pressed }) => [
         styles.base,
         variantStyles[variant],
