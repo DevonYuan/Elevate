@@ -1,4 +1,4 @@
-import { Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native'
+import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import Button from './Button'
 import { colors } from '../theme'
 import type { Project } from '../types'
@@ -78,6 +78,23 @@ function ProjectCard({
       </View>
 
       <Text style={styles.description}>{project.description}</Text>
+
+      {project.images.length > 0 && (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.imageRow}
+        >
+          {project.images.map((image, index) => (
+            <Image
+              key={image.id}
+              source={{ uri: image.url }}
+              style={styles.projectImage}
+              accessibilityLabel={`Project image ${index + 1}`}
+            />
+          ))}
+        </ScrollView>
+      )}
 
       <View style={styles.tagList}>
         {project.tags.map((tag) => (
@@ -170,6 +187,15 @@ const styles = StyleSheet.create({
     color: colors.muted,
     fontSize: 15,
     lineHeight: 22,
+  },
+  imageRow: {
+    gap: 8,
+  },
+  projectImage: {
+    width: 220,
+    height: 140,
+    borderRadius: 8,
+    backgroundColor: colors.chipBackground,
   },
   tagList: {
     flexDirection: 'row',

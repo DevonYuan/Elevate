@@ -1,5 +1,14 @@
 import { Platform } from 'react-native'
-import type { Project, ProjectFeed, ProjectPayload, Tag, User, UserProfile } from './types'
+import type {
+  PendingProjectImage,
+  Project,
+  ProjectFeed,
+  ProjectImage,
+  ProjectPayload,
+  Tag,
+  User,
+  UserProfile,
+} from './types'
 
 // Android emulators reach the host machine through 10.0.2.2. Everything else
 // (web, iOS simulator, local devices) defaults to localhost. Override with
@@ -25,7 +34,7 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
     credentials: 'include',
     ...init,
     headers: {
-      ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(init?.body && typeof init.body === 'string' ? { 'Content-Type': 'application/json' } : {}),
       ...init?.headers,
     },
   })
@@ -98,6 +107,32 @@ export function updateProject(id: string, payload: ProjectPayload): Promise<Proj
 
 export function deleteProject(id: string): Promise<void> {
   return apiFetch<void>(`/api/projects/${id}`, { method: 'DELETE' })
+}
+
+export function uploadProjectImage(
+  projectId: string,
+  image: PendingProjectImage,
+  signal?: AbortSignal,
+): Promise<ProjectImage> {
+  const form = new FormData()
+  if (image.file) {
+    form.append('image', image.file, image.fileName ?? 'image')
+  } else {
+    form.append('image', {
+      uri: image.uri,
+      name: image.fileName ?? 'image.jpg',
+      type: image.mimeType ?? 'image/jpeg',
+    } as unknown as Blob)
+  }
+  return apiFetch<ProjectImage>(`/api/projects/${projectId}/images`, {
+    method: 'POST',
+    body: form,
+    signal,
+  })
+}
+
+export function deleteProjectImage(projectId: string, imageId: string): Promise<void> {
+  return apiFetch<void>(`/api/projects/${projectId}/images/${imageId}`, { method: 'DELETE' })
 }
 
 export async function logout(): Promise<void> {

@@ -1,5 +1,6 @@
 package com.elevate.backend.project;
 
+import com.elevate.backend.InMemoryStorageService;
 import com.elevate.backend.TestcontainersConfiguration;
 import com.elevate.backend.user.User;
 import com.elevate.backend.user.UserRepository;
@@ -9,6 +10,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -23,6 +25,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @SpringBootTest
 class ProjectServiceTests {
 
+	private static final byte[] PNG_BYTES = { (byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0 };
+
+	private static final byte[] JPEG_BYTES = { (byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 0 };
+
 	@Autowired
 	private ProjectService projectService;
 
@@ -31,6 +37,9 @@ class ProjectServiceTests {
 
 	@Autowired
 	private UserRepository userRepository;
+
+	@Autowired
+	private InMemoryStorageService storage;
 
 	@Test
 	void createWithPredefinedTagsDeduplicatesAndReturnsProject() {
@@ -236,6 +245,95 @@ class ProjectServiceTests {
 
 		ProjectFeedResponse omittedParams = projectService.search(null, null, 0, 50);
 		assertThat(omittedParams.items()).extracting(ProjectResponse::id).contains(project.id());
+	}
+
+	@Test
+	void uploadsUpToThreeImagesAndExposesUrls() {
+		User owner = userService.syncGitHubProfile(900010L, "image-owner", "Image Owner",
+				"https://github.com/image-owner", null);
+		ProjectResponse project = projectService.create(owner, new ProjectRequest("Image Project", "Description",
+				"https://github.com/image-owner/image-project", List.of("react")));
+
+		MockMultipartFile png = new MockMultipartFile("image", "shot.png", "image/png", PNG_BYTES);
+		ProjectImageResponse first = projectService.addImage(owner, project.id(), png);
+		String firstPath = "projects/" + project.id() + "/" + first.id() + ".png";
+
+		assertThat(first.id()).isNotNull();
+		assertThat(first.contentType()).isEqualTo("image/png");
+		assertThat(first.url()).isEqualTo("https://storage.test/" + firstPath);
+		assertThat(storage.exists(firstPath)).isTrue();
+
+		projectService.addImage(owner, project.id(),
+				new MockMultipartFile("image", "shot.jpg", "image/jpeg", JPEG_BYTES));
+		projectService.addImage(owner, project.id(), png);
+
+		assertThatThrownBy(() -> projectService.addImage(owner, project.id(), png))
+			.isInstanceOf(ResponseStatusException.class)
+			.hasFieldOrPropertyWithValue("statusCode", HttpStatus.BAD_REQUEST);
+
+		ProjectResponse loaded = projectService.findById(project.id());
+		assertThat(loaded.images()).hasSize(3);
+		assertThat(loaded.images()).allMatch(
+				image -> image.url().startsWith("https://storage.test/projects/" + project.id() + "/"));
+	}
+
+	@Test
+	void rejectsInvalidImageUploads() {
+		User owner = userService.syncGitHubProfile(900011L, "image-owner-bad", "Image Owner Bad",
+				"https://github.com/image-owner-bad", null);
+		User other = userService.syncGitHubProfile(900012L, "image-owner-other", "Image Owner Other",
+				"https://github.com/image-owner-other", null);
+		ProjectResponse project = projectService.create(owner, new ProjectRequest("Bad Image Project",
+				"Description", "https://github.com/image-owner-bad/bad-image", List.of("react")));
+
+		MockMultipartFile text = new MockMultipartFile("image", "notes.txt", "text/plain",
+				"not an image".getBytes());
+		assertThatThrownBy(() -> projectService.addImage(owner, project.id(), text))
+			.isInstanceOf(ResponseStatusException.class)
+			.hasFieldOrPropertyWithValue("statusCode", HttpStatus.BAD_REQUEST);
+
+		MockMultipartFile empty = new MockMultipartFile("image", "empty.png", "image/png", new byte[0]);
+		assertThatThrownBy(() -> projectService.addImage(owner, project.id(), empty))
+			.isInstanceOf(ResponseStatusException.class)
+			.hasFieldOrPropertyWithValue("statusCode", HttpStatus.BAD_REQUEST);
+
+		MockMultipartFile tooLarge = new MockMultipartFile("image", "huge.png", "image/png",
+				new byte[5 * 1024 * 1024 + 1]);
+		assertThatThrownBy(() -> projectService.addImage(owner, project.id(), tooLarge))
+			.isInstanceOf(ResponseStatusException.class)
+			.hasFieldOrPropertyWithValue("statusCode", HttpStatus.BAD_REQUEST);
+
+		MockMultipartFile png = new MockMultipartFile("image", "shot.png", "image/png", PNG_BYTES);
+		assertThatThrownBy(() -> projectService.addImage(other, project.id(), png))
+			.isInstanceOf(ResponseStatusException.class)
+			.hasFieldOrPropertyWithValue("statusCode", HttpStatus.FORBIDDEN);
+	}
+
+	@Test
+	void deletesImagesFromStorageAndDatabase() {
+		User owner = userService.syncGitHubProfile(900013L, "image-owner-delete", "Image Owner Delete",
+				"https://github.com/image-owner-delete", null);
+		ProjectResponse project = projectService.create(owner, new ProjectRequest("Delete Image Project",
+				"Description", "https://github.com/image-owner-delete/delete-image", List.of("react")));
+
+		MockMultipartFile png = new MockMultipartFile("image", "shot.png", "image/png", PNG_BYTES);
+		ProjectImageResponse first = projectService.addImage(owner, project.id(), png);
+		ProjectImageResponse second = projectService.addImage(owner, project.id(), png);
+		String firstPath = "projects/" + project.id() + "/" + first.id() + ".png";
+		String secondPath = "projects/" + project.id() + "/" + second.id() + ".png";
+
+		projectService.removeImage(owner, project.id(), first.id());
+		assertThat(storage.exists(firstPath)).isFalse();
+		assertThat(storage.exists(secondPath)).isTrue();
+		assertThat(projectService.findById(project.id()).images()).extracting(ProjectImageResponse::id)
+			.containsExactly(second.id());
+
+		assertThatThrownBy(() -> projectService.removeImage(owner, project.id(), first.id()))
+			.isInstanceOf(ResponseStatusException.class)
+			.hasFieldOrPropertyWithValue("statusCode", HttpStatus.NOT_FOUND);
+
+		projectService.delete(owner, project.id());
+		assertThat(storage.exists(secondPath)).isFalse();
 	}
 
 }

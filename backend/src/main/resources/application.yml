@@ -3,6 +3,10 @@ spring:
     name: elevate-backend
   config:
     import: optional:file:./.env[.properties]
+  servlet:
+    multipart:
+      max-file-size: 8MB
+      max-request-size: 9MB
   datasource:
     url: jdbc:postgresql://${SUPABASE_HOST:localhost}:${SUPABASE_PORT_NUMBER:5432}/${SUPABASE_DATABASE:elevate}?sslmode=${SUPABASE_SSLMODE:prefer}
     username: ${SUPABASE_USER:elevate}
@@ -35,6 +39,10 @@ spring:
 
 app:
   frontend-url: ${FRONTEND_URL:http://localhost:8081/}
+  storage:
+    supabase-url: ${SUPABASE_URL:}
+    service-role-key: ${SUPABASE_SERVICE_ROLE_KEY:}
+    bucket: ${SUPABASE_STORAGE_BUCKET:project-images}
 
 server:
   port: ${SERVER_PORT:8080}

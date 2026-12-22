@@ -12,13 +12,23 @@ import {
 } from 'react-native'
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
 import { StatusBar } from 'expo-status-bar'
-import { GITHUB_LOGIN_URL, createProject, deleteProject, getMe, getProfile, logout, updateProject } from './api'
+import {
+  GITHUB_LOGIN_URL,
+  createProject,
+  deleteProject,
+  deleteProjectImage,
+  getMe,
+  getProfile,
+  logout,
+  updateProject,
+  uploadProjectImage,
+} from './api'
 import Button from './components/Button'
 import ExploreFeed from './components/ExploreFeed'
 import ProjectCard from './components/ProjectCard'
 import ProjectForm from './components/ProjectForm'
 import { colors, layout } from './theme'
-import type { ProjectPayload, UserProfile } from './types'
+import type { ProjectImageChanges, ProjectPayload, UserProfile } from './types'
 
 type SessionState =
   | { status: 'loading' }
@@ -120,14 +130,32 @@ function App() {
     setActionError(null)
   }
 
-  async function handleCreate(payload: ProjectPayload) {
-    await createProject(payload)
+  async function applyImageChanges(projectId: string, changes: ProjectImageChanges) {
+    if (changes.removals.length === 0 && changes.uploads.length === 0) return
+    try {
+      for (const imageId of changes.removals) {
+        await deleteProjectImage(projectId, imageId)
+      }
+      for (const image of changes.uploads) {
+        await uploadProjectImage(projectId, image)
+      }
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Some image changes failed.')
+    }
+  }
+
+  async function handleCreate(payload: ProjectPayload, imageChanges: ProjectImageChanges) {
+    setActionError(null)
+    const project = await createProject(payload)
+    await applyImageChanges(project.id, imageChanges)
     setShowForm(false)
     if (login) await refreshProfile(login)
   }
 
-  async function handleUpdate(id: string, payload: ProjectPayload) {
+  async function handleUpdate(id: string, payload: ProjectPayload, imageChanges: ProjectImageChanges) {
+    setActionError(null)
     await updateProject(id, payload)
+    await applyImageChanges(id, imageChanges)
     setEditingId(null)
     if (login) await refreshProfile(login)
   }
@@ -283,7 +311,9 @@ function App() {
                             key={project.id}
                             initial={project}
                             submitLabel="Save changes"
-                            onSubmit={(payload) => handleUpdate(project.id, payload)}
+                            onSubmit={(payload, imageChanges) =>
+                              handleUpdate(project.id, payload, imageChanges)
+                            }
                             onCancel={() => setEditingId(null)}
                           />
                         ) : (

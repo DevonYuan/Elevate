@@ -1,14 +1,25 @@
 import { useState } from 'react'
-import { StyleSheet, Text, TextInput, View } from 'react-native'
+import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import * as ImagePicker from 'expo-image-picker'
 import Button from './Button'
 import TagPicker from './TagPicker'
 import { colors } from '../theme'
-import type { Project, ProjectPayload, Tag } from '../types'
+import type {
+  PendingProjectImage,
+  Project,
+  ProjectImageChanges,
+  ProjectPayload,
+  Tag,
+} from '../types'
+
+const MAX_IMAGES = 3
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024
+const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
 
 type Props = {
   initial?: Project
   submitLabel: string
-  onSubmit: (payload: ProjectPayload) => Promise<void>
+  onSubmit: (payload: ProjectPayload, imageChanges: ProjectImageChanges) => Promise<void>
   onCancel?: () => void
 }
 
@@ -17,8 +28,64 @@ function ProjectForm({ initial, submitLabel, onSubmit, onCancel }: Props) {
   const [description, setDescription] = useState(initial?.description ?? '')
   const [githubUrl, setGithubUrl] = useState(initial?.githubUrl ?? '')
   const [selectedTags, setSelectedTags] = useState<Tag[]>(initial?.tags ?? [])
+  const existingImages = initial?.images ?? []
+  const [removedImageIds, setRemovedImageIds] = useState<string[]>([])
+  const [pendingImages, setPendingImages] = useState<PendingProjectImage[]>([])
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+
+  const visibleExistingImages = existingImages.filter((image) => !removedImageIds.includes(image.id))
+  const imageCount = visibleExistingImages.length + pendingImages.length
+  const atImageLimit = imageCount >= MAX_IMAGES
+
+  async function handlePickImages() {
+    if (atImageLimit || submitting) return
+    setError(null)
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync()
+    if (!permission.granted) {
+      setError('Photo library permission is required to add images.')
+      return
+    }
+    const remaining = MAX_IMAGES - imageCount
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsMultipleSelection: true,
+      selectionLimit: remaining,
+      quality: 0.85,
+    })
+    if (result.canceled) return
+
+    const accepted: PendingProjectImage[] = []
+    let rejectionMessage: string | null = null
+    for (const asset of result.assets) {
+      if (accepted.length >= remaining) break
+      if (asset.fileSize != null && asset.fileSize > MAX_IMAGE_BYTES) {
+        rejectionMessage = 'Images must be 5 MB or smaller.'
+        continue
+      }
+      if (asset.mimeType && !ALLOWED_IMAGE_TYPES.has(asset.mimeType)) {
+        rejectionMessage = 'Only JPEG, PNG, WEBP, or GIF images are allowed.'
+        continue
+      }
+      accepted.push({
+        uri: asset.uri,
+        fileName: asset.fileName ?? null,
+        mimeType: asset.mimeType ?? null,
+        fileSize: asset.fileSize ?? null,
+        file: asset.file,
+      })
+    }
+    if (rejectionMessage) setError(rejectionMessage)
+    if (accepted.length > 0) setPendingImages((current) => [...current, ...accepted])
+  }
+
+  function removeExistingImage(imageId: string) {
+    setRemovedImageIds((current) => [...current, imageId])
+  }
+
+  function removePendingImage(index: number) {
+    setPendingImages((current) => current.filter((_, itemIndex) => itemIndex !== index))
+  }
 
   async function handleSubmit() {
     setError(null)
@@ -38,17 +105,22 @@ function ProjectForm({ initial, submitLabel, onSubmit, onCancel }: Props) {
 
     setSubmitting(true)
     try {
-      await onSubmit({
-        title: title.trim(),
-        description: description.trim(),
-        githubUrl: githubUrl.trim(),
-        tags: selectedTags.map((tag) => tag.name),
-      })
+      await onSubmit(
+        {
+          title: title.trim(),
+          description: description.trim(),
+          githubUrl: githubUrl.trim(),
+          tags: selectedTags.map((tag) => tag.name),
+        },
+        { uploads: pendingImages, removals: removedImageIds },
+      )
       if (!initial) {
         setTitle('')
         setDescription('')
         setGithubUrl('')
         setSelectedTags([])
+        setPendingImages([])
+        setRemovedImageIds([])
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong.')
@@ -103,6 +175,61 @@ function ProjectForm({ initial, submitLabel, onSubmit, onCancel }: Props) {
       </View>
 
       <View style={styles.field}>
+        <Text style={styles.label}>
+          Images ({imageCount}/{MAX_IMAGES})
+        </Text>
+        <Text style={styles.imageHint}>
+          Up to 3 images, JPEG/PNG/WEBP/GIF, max 5 MB each.
+        </Text>
+        {(visibleExistingImages.length > 0 || pendingImages.length > 0) && (
+          <View style={styles.imageGrid}>
+            {visibleExistingImages.map((image) => (
+              <View key={image.id} style={styles.imagePreviewWrap}>
+                <Image
+                  source={{ uri: image.url }}
+                  style={styles.imagePreview}
+                  accessibilityLabel="Project image"
+                />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Remove image"
+                  onPress={() => removeExistingImage(image.id)}
+                  style={styles.imageRemove}
+                  hitSlop={6}
+                >
+                  <Text style={styles.imageRemoveText}>×</Text>
+                </Pressable>
+              </View>
+            ))}
+            {pendingImages.map((image, index) => (
+              <View key={`${image.uri}-${index}`} style={styles.imagePreviewWrap}>
+                <Image
+                  source={{ uri: image.uri }}
+                  style={styles.imagePreview}
+                  accessibilityLabel="New project image"
+                />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Remove image"
+                  onPress={() => removePendingImage(index)}
+                  style={styles.imageRemove}
+                  hitSlop={6}
+                >
+                  <Text style={styles.imageRemoveText}>×</Text>
+                </Pressable>
+              </View>
+            ))}
+          </View>
+        )}
+        <Button
+          label={atImageLimit ? 'Image limit reached' : 'Add images'}
+          variant="secondary"
+          onPress={() => void handlePickImages()}
+          disabled={atImageLimit || submitting}
+        />
+      </View>
+
+      <View style={styles.field}>
         <Text style={styles.label}>Tags</Text>
         <TagPicker selected={selectedTags} onChange={setSelectedTags} />
       </View>
@@ -144,6 +271,43 @@ const styles = StyleSheet.create({
     fontSize: 13.6,
     fontWeight: '500',
     color: colors.text,
+  },
+  imageHint: {
+    fontSize: 12,
+    color: colors.muted,
+  },
+  imageGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 4,
+  },
+  imagePreviewWrap: {
+    width: 96,
+    height: 96,
+  },
+  imagePreview: {
+    width: 96,
+    height: 96,
+    borderRadius: 8,
+    backgroundColor: colors.chipBackground,
+  },
+  imageRemove: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: 'rgba(0, 0, 0, 0.7)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  imageRemoveText: {
+    color: '#ffffff',
+    fontSize: 16,
+    lineHeight: 18,
+    fontWeight: '600',
   },
   input: {
     borderWidth: 1,

@@ -1,6 +1,7 @@
 package com.elevate.backend.project;
 
 import com.elevate.backend.user.User;
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -11,6 +12,8 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderBy;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
@@ -46,6 +49,10 @@ public class Project {
 			joinColumns = @JoinColumn(name = "project_id"),
 			inverseJoinColumns = @JoinColumn(name = "tag_id"))
 	private Set<Tag> tags = new HashSet<>();
+
+	@OneToMany(mappedBy = "project", cascade = CascadeType.ALL, orphanRemoval = true)
+	@OrderBy("createdAt ASC")
+	private Set<ProjectImage> images = new HashSet<>();
 
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
@@ -101,6 +108,10 @@ public class Project {
 
 	public Set<Tag> getTags() {
 		return tags;
+	}
+
+	public Set<ProjectImage> getImages() {
+		return images;
 	}
 
 	public Instant getCreatedAt() {

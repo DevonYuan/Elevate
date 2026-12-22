@@ -25,12 +25,20 @@ export type Tag = {
   source: string
 }
 
+export type ProjectImage = {
+  id: string
+  url: string
+  contentType: string
+  fileSize: number
+}
+
 export type Project = {
   id: string
   title: string
   description: string
   githubUrl: string
   tags: Tag[]
+  images: ProjectImage[]
   owner: ProjectOwner
   createdAt: string
   updatedAt: string
@@ -53,4 +61,17 @@ export type ProjectPayload = {
   description: string
   githubUrl: string
   tags: string[]
+}
+
+export type PendingProjectImage = {
+  uri: string
+  fileName: string | null
+  mimeType: string | null
+  fileSize: number | null
+  file?: File
+}
+
+export type ProjectImageChanges = {
+  uploads: PendingProjectImage[]
+  removals: string[]
 }

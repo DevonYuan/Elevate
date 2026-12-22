@@ -30,7 +30,7 @@ Browing and exploring the app should be completely free. Supporting people's app
 - Backend: Java with Spring Boot.
 - Database: PostgreSQL.
 - API: REST with JSON.
-- Storage: No bucket or object storage is required for the initial release.
+- Storage: Supabase Storage bucket (`project-images`) for up to 3 images per project.
 - Hosting: To be determined later.
 
 Proposed supporting technologies: TypeScript and Expo for the frontend, Spring Security for authentication, Spring Data JPA for database access, Flyway for database migrations, Maven for dependency management, and Docker Compose for local database development.
@@ -58,6 +58,7 @@ cd backend
 - Flyway migrations run on startup, and the API listens on http://localhost:8080.
 - Set your GitHub App callback URL to `http://localhost:8080/login/oauth2/code/github-app` and the GitHub App homepage URL to `http://localhost:8081/`.
 - Keep `FRONTEND_URL=http://localhost:8081/` in `backend/.env`; it is used for post-sign-in redirects and to allow the Expo web origin via CORS.
+- For project images, also set `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and optionally `SUPABASE_STORAGE_BUCKET` (default `project-images`) in `backend/.env`.
 - Supabase's direct database host is IPv6-only; if your network lacks IPv6, use the session pooler connection details (host `aws-<n>-<region>.pooler.supabase.com`, port `5432`, user `postgres.<project-ref>`).
 
 Run backend tests (requires Docker):
@@ -111,6 +112,23 @@ Responses are currently ordered newest first and have the shape:
 
 On the frontend, the Explore feed (`frontend/src/components/ExploreFeed.tsx`) provides debounced text search, tag filters backed by the predefined tag library, result counts, and "Load more" pagination. It is available to signed-out visitors below the landing hero and to signed-in users via the Explore tab.
 
+## Project Images
+
+Each project can store up to **3 images** in a public Supabase Storage bucket named `project-images` (path pattern `projects/{projectId}/{imageId}.{ext}`). Supported formats are JPEG, PNG, WEBP, and GIF with a **5 MB** maximum per image. Image metadata is stored in PostgreSQL (`project_images`, migration `V8`).
+
+Backend configuration in `backend/.env`:
+
+- `SUPABASE_URL` — Supabase project URL (`https://<project-ref>.supabase.co`)
+- `SUPABASE_SERVICE_ROLE_KEY` — server-side service role key; never expose it to the frontend
+- `SUPABASE_STORAGE_BUCKET` — bucket name (defaults to `project-images`)
+
+The bucket must be public for reads and configured with the same file size/MIME restrictions. Image management is owner-only:
+
+- `POST /api/projects/{id}/images` — multipart upload with form field `image`
+- `DELETE /api/projects/{id}/images/{imageId}` — remove an image
+
+Deleting an image or project removes the corresponding storage objects. The frontend uses `expo-image-picker` (the **Add images** button in the project form) and displays the images in project cards.
+
 ## GitHub Integration
 
 - Allow users to authenticate using GitHub.
@@ -125,6 +143,7 @@ On the frontend, the Explore feed (`frontend/src/components/ExploreFeed.tsx`) pr
 - [x] Implement GitHub authentication and profile synchronization.
 - [x] Implement user profiles and project submission, editing and deletion.
 - [x] Implement the project feed, search and tag filtering.
+- [x] Add project image storage (up to 3 images per project via Supabase Storage).
 - [ ] Implement on-platform activity tracking with duplicate prevention, distinguishing measured visits and clicks from external metrics.
 - [ ] Integrate GitHub repository statistics.
 - [ ] Implement basic security, testing and moderation throughout development.

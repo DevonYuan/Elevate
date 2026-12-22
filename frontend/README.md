@@ -23,6 +23,7 @@ The direct dependencies declared in `package.json` are:
 | Package | Purpose |
 | --- | --- |
 | `expo` | Expo SDK (Metro bundler, CLI, runtime) |
+| `expo-image-picker` | Selecting up to 3 project images on web and native |
 | `expo-status-bar` | Status bar control that works across platforms |
 | `react` / `react-dom` | React renderer and web renderer |
 | `react-native` | Cross-platform UI primitives |

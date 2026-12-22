@@ -1,16 +1,21 @@
 package com.elevate.backend.project;
 
 import com.elevate.backend.user.User;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -26,19 +31,40 @@ public class ProjectService {
 
 	public static final int FREE_PROJECT_LIMIT = 1;
 
+	private static final Logger log = LoggerFactory.getLogger(ProjectService.class);
+
 	private static final int MAX_QUERY_LENGTH = 100;
 
 	private static final int MAX_FILTER_TAGS = 5;
 
 	private static final int MAX_PAGE_SIZE = 50;
 
+	private static final int MAX_IMAGES_PER_PROJECT = 3;
+
+	private static final long MAX_IMAGE_BYTES = 5L * 1024 * 1024;
+
+	private static final byte[] JPEG_SIGNATURE = { (byte) 0xFF, (byte) 0xD8, (byte) 0xFF };
+
+	private static final byte[] PNG_SIGNATURE = { (byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
+
+	private static final byte[] GIF87_SIGNATURE = "GIF87a".getBytes(StandardCharsets.US_ASCII);
+
+	private static final byte[] GIF89_SIGNATURE = "GIF89a".getBytes(StandardCharsets.US_ASCII);
+
+	private static final byte[] RIFF_SIGNATURE = "RIFF".getBytes(StandardCharsets.US_ASCII);
+
+	private static final byte[] WEBP_SIGNATURE = "WEBP".getBytes(StandardCharsets.US_ASCII);
+
 	private final ProjectRepository projects;
 
 	private final TagRepository tags;
 
-	public ProjectService(ProjectRepository projects, TagRepository tags) {
+	private final StorageService storage;
+
+	public ProjectService(ProjectRepository projects, TagRepository tags, StorageService storage) {
 		this.projects = projects;
 		this.tags = tags;
+		this.storage = storage;
 	}
 
 	@Transactional
@@ -53,7 +79,7 @@ public class ProjectService {
 		Project project = new Project(owner);
 		project.updateDetails(normalizeText(request.title()), normalizeText(request.description()), githubUrl,
 				projectTags);
-		return ProjectResponse.from(projects.saveAndFlush(project));
+		return toResponse(projects.saveAndFlush(project));
 	}
 
 	@Transactional
@@ -64,13 +90,19 @@ public class ProjectService {
 
 		project.updateDetails(normalizeText(request.title()), normalizeText(request.description()), githubUrl,
 				projectTags);
-		return ProjectResponse.from(projects.saveAndFlush(project));
+		return toResponse(projects.saveAndFlush(project));
 	}
 
 	@Transactional
 	public void delete(User owner, UUID projectId) {
 		Project project = requireOwnedProject(owner, projectId);
+		List<String> imagePaths = project.getImages()
+			.stream()
+			.map(ProjectImage::getStoragePath)
+			.toList();
 		projects.delete(project);
+		projects.flush();
+		imagePaths.forEach(storage::delete);
 	}
 
 	@Transactional(readOnly = true)
@@ -90,7 +122,7 @@ public class ProjectService {
 		List<ProjectResponse> items = ids.stream()
 			.map(byId::get)
 			.filter(Objects::nonNull)
-			.map(ProjectResponse::from)
+			.map(this::toResponse)
 			.toList();
 		return new ProjectFeedResponse(items, matches.getNumber(), matches.getSize(), matches.getTotalElements(),
 				matches.hasNext());
@@ -100,12 +132,79 @@ public class ProjectService {
 	public ProjectResponse findById(UUID projectId) {
 		Project project = projects.findWithDetailsById(projectId)
 			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Project not found"));
-		return ProjectResponse.from(project);
+		return toResponse(project);
 	}
 
 	@Transactional(readOnly = true)
 	public List<ProjectResponse> findByOwner(UUID ownerId) {
-		return projects.findByOwner_IdOrderByCreatedAtDesc(ownerId).stream().map(ProjectResponse::from).toList();
+		return projects.findByOwner_IdOrderByCreatedAtDesc(ownerId).stream().map(this::toResponse).toList();
+	}
+
+	@Transactional
+	public ProjectImageResponse addImage(User owner, UUID projectId, MultipartFile image) {
+		Project project = requireOwnedProject(owner, projectId);
+		if (project.getImages().size() >= MAX_IMAGES_PER_PROJECT) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+					"A project can have at most " + MAX_IMAGES_PER_PROJECT + " images");
+		}
+		if (image == null || image.isEmpty()) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Image file is required");
+		}
+		if (image.getSize() > MAX_IMAGE_BYTES) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Images must be 5 MB or smaller");
+		}
+		byte[] data;
+		try {
+			data = image.getBytes();
+		}
+		catch (IOException ex) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unable to read image");
+		}
+		String extension = detectImageExtension(data);
+		if (extension == null) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+					"Only JPEG, PNG, WEBP, or GIF images are allowed");
+		}
+		String contentType = switch (extension) {
+			case "jpg" -> "image/jpeg";
+			case "png" -> "image/png";
+			case "webp" -> "image/webp";
+			case "gif" -> "image/gif";
+			default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported image type");
+		};
+		UUID imageId = UUID.randomUUID();
+		String path = "projects/" + projectId + "/" + imageId + "." + extension;
+		try {
+			storage.upload(path, data, contentType);
+		}
+		catch (RuntimeException ex) {
+			log.warn("Unable to upload image for project {}: {}", projectId, ex.getMessage());
+			throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Unable to upload image");
+		}
+
+		ProjectImage projectImage = new ProjectImage(imageId, project, path, contentType, data.length);
+		project.getImages().add(projectImage);
+		try {
+			projects.saveAndFlush(project);
+		}
+		catch (RuntimeException ex) {
+			storage.delete(path);
+			throw ex;
+		}
+		return ProjectImageResponse.from(projectImage, storage.publicUrl(path));
+	}
+
+	@Transactional
+	public void removeImage(User owner, UUID projectId, UUID imageId) {
+		Project project = requireOwnedProject(owner, projectId);
+		ProjectImage image = project.getImages()
+			.stream()
+			.filter(candidate -> candidate.getId().equals(imageId))
+			.findFirst()
+			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Image not found"));
+		project.getImages().remove(image);
+		projects.saveAndFlush(project);
+		storage.delete(image.getStoragePath());
 	}
 
 	private Project requireOwnedProject(User owner, UUID projectId) {
@@ -115,6 +214,38 @@ public class ProjectService {
 			throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You do not own this project");
 		}
 		return project;
+	}
+
+	private ProjectResponse toResponse(Project project) {
+		return ProjectResponse.from(project, storage::publicUrl);
+	}
+
+	private String detectImageExtension(byte[] data) {
+		if (startsWith(data, 0, JPEG_SIGNATURE)) {
+			return "jpg";
+		}
+		if (startsWith(data, 0, PNG_SIGNATURE)) {
+			return "png";
+		}
+		if (startsWith(data, 0, GIF87_SIGNATURE) || startsWith(data, 0, GIF89_SIGNATURE)) {
+			return "gif";
+		}
+		if (data.length >= 12 && startsWith(data, 0, RIFF_SIGNATURE) && startsWith(data, 8, WEBP_SIGNATURE)) {
+			return "webp";
+		}
+		return null;
+	}
+
+	private boolean startsWith(byte[] data, int offset, byte[] prefix) {
+		if (data.length < offset + prefix.length) {
+			return false;
+		}
+		for (int i = 0; i < prefix.length; i++) {
+			if (data[offset + i] != prefix[i]) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	private String normalizeQuery(String query) {

@@ -11,13 +11,13 @@ import java.util.UUID;
 
 public interface ProjectRepository extends JpaRepository<Project, UUID>, JpaSpecificationExecutor<Project> {
 
-	@EntityGraph(attributePaths = { "owner", "tags" })
+	@EntityGraph(attributePaths = { "owner", "tags", "images" })
 	Optional<Project> findWithDetailsById(UUID id);
 
-	@EntityGraph(attributePaths = { "owner", "tags" })
+	@EntityGraph(attributePaths = { "owner", "tags", "images" })
 	List<Project> findWithDetailsByIdIn(Collection<UUID> ids);
 
-	@EntityGraph(attributePaths = { "owner", "tags" })
+	@EntityGraph(attributePaths = { "owner", "tags", "images" })
 	List<Project> findByOwner_IdOrderByCreatedAtDesc(UUID ownerId);
 
 	long countByOwner_Id(UUID ownerId);

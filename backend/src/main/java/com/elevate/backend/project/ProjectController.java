@@ -4,6 +4,7 @@ import com.elevate.backend.auth.CurrentUserProvider;
 import com.elevate.backend.user.User;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -15,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.UUID;
@@ -63,6 +65,21 @@ public class ProjectController {
 	public void delete(@PathVariable UUID id, Authentication authentication) {
 		User owner = currentUser.require(authentication);
 		projects.delete(owner, id);
+	}
+
+	@PostMapping(path = "/{id}/images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+	@ResponseStatus(HttpStatus.CREATED)
+	public ProjectImageResponse uploadImage(@PathVariable UUID id, @RequestParam("image") MultipartFile image,
+			Authentication authentication) {
+		User owner = currentUser.require(authentication);
+		return projects.addImage(owner, id, image);
+	}
+
+	@DeleteMapping("/{id}/images/{imageId}")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void deleteImage(@PathVariable UUID id, @PathVariable UUID imageId, Authentication authentication) {
+		User owner = currentUser.require(authentication);
+		projects.removeImage(owner, id, imageId);
 	}
 
 }
