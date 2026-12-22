@@ -1,25 +1,31 @@
 {
-  "name": "frontend",
+  "name": "elevate-frontend",
   "private": true,
   "version": "0.0.0",
-  "type": "module",
+  "main": "index.ts",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
-    "lint": "oxlint",
-    "preview": "vite preview"
+    "dev": "expo start --web --port 8081",
+    "web": "expo start --web --port 8081",
+    "start": "expo start",
+    "android": "expo start --android",
+    "ios": "expo start --ios",
+    "build": "tsc --noEmit && expo export --platform web",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint"
   },
   "dependencies": {
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "@expo/metro-runtime": "~58.0.19",
+    "expo": "~58.1.4",
+    "expo-status-bar": "~58.0.6",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-native": "0.88.2",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-web": "^0.21.4"
   },
   "devDependencies": {
-    "@types/node": "^26.6.12",
-    "@types/react": "^19.3.3",
-    "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.1",
+    "@types/react": "~19.3.0",
     "oxlint": "^1.97.0",
-    "typescript": "~7.0.2",
-    "vite": "^8.4.3"
+    "typescript": "~6.0.3"
   }
 }

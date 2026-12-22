@@ -26,14 +26,14 @@ Browing and exploring the app should be completely free. Supporting people's app
 
 # Tech Stack
 
-- Frontend: React, with React Bits for UI components and animations.
+- Frontend: React Native with Expo (currently running as an Expo Web app; iOS and Android builds can reuse the same codebase later), with React Bits for UI components and animations.
 - Backend: Java with Spring Boot.
 - Database: PostgreSQL.
 - API: REST with JSON.
 - Storage: No bucket or object storage is required for the initial release.
 - Hosting: To be determined later.
 
-Proposed supporting technologies: TypeScript and Vite for the frontend, Spring Security for authentication, Spring Data JPA for database access, Flyway for database migrations, Maven for dependency management, and Docker Compose for local database development.
+Proposed supporting technologies: TypeScript and Expo for the frontend, Spring Security for authentication, Spring Data JPA for database access, Flyway for database migrations, Maven for dependency management, and Docker Compose for local database development.
 
 # Development
 
@@ -41,19 +41,23 @@ The application will initially use a modular monolith, with a React frontend com
 
 ## Running Locally
 
-Prerequisites: Java 21+ (the Maven wrapper is included), Node.js and npm, a Supabase project, and a GitHub App for sign-in. Docker is only required to run the backend tests (Testcontainers).
+Prerequisites: Java 21+ (the Maven wrapper is included), Node.js 20+ and npm, a Supabase project, and a GitHub App for sign-in. Docker is only required to run the backend tests (Testcontainers). No global Expo CLI install is required — Expo runs through `npx` and the npm scripts. Xcode and Android Studio are only needed later if you want to run native iOS/Android builds.
 
 ### Backend
 
 ```sh
 cd backend
-cp .env.example .env   # once: fill in Supabase connection and GitHub App OAuth values
+# first time only: create .env from the example, then fill in Supabase + GitHub App values
+[ -f .env ] || cp .env.example .env
 ./mvnw spring-boot:run
 ```
 
+> **Warning:** Do not run `cp .env.example .env` if `backend/.env` already exists — it will overwrite your Supabase and GitHub App credentials with blanks.
+
 - `backend/.env` is loaded automatically; no need to export variables manually.
 - Flyway migrations run on startup, and the API listens on http://localhost:8080.
-- Set your GitHub App callback URL to `http://localhost:8080/login/oauth2/code/github-app`.
+- Set your GitHub App callback URL to `http://localhost:8080/login/oauth2/code/github-app` and the GitHub App homepage URL to `http://localhost:8081/`.
+- Keep `FRONTEND_URL=http://localhost:8081/` in `backend/.env`; it is used for post-sign-in redirects and to allow the Expo web origin via CORS.
 - Supabase's direct database host is IPv6-only; if your network lacks IPv6, use the session pooler connection details (host `aws-<n>-<region>.pooler.supabase.com`, port `5432`, user `postgres.<project-ref>`).
 
 Run backend tests (requires Docker):
@@ -65,13 +69,20 @@ cd backend
 
 ### Frontend
 
+Install the frontend dependencies (all are declared in `frontend/package.json`):
+
 ```sh
 cd frontend
 npm install
-npm run dev
 ```
 
-The frontend runs at http://localhost:5173 and proxies `/api`, `/oauth2`, and `/login` to the backend at http://localhost:8080. Other commands: `npm run build` (type-check and production build) and `npm run lint`.
+Run the web app:
+
+```sh
+npm run dev          # or: npm run web
+```
+
+The Expo web app runs at http://localhost:8081 and calls the backend at http://localhost:8080 by default. To point it elsewhere, set `EXPO_PUBLIC_API_URL` in `frontend/.env.local` (or your shell). Other commands: `npm run typecheck`, `npm run lint`, and `npm run build` (type-check plus a static web export to `frontend/dist`). See [`frontend/README.md`](frontend/README.md) for the dependency list, scripts, and future mobile notes.
 
 ## Tag Library
 
@@ -100,7 +111,7 @@ To refresh the library from the upstream sources, run `python3 scripts/generate_
 
 ## Development Roadmap
 
-- [x] Set up the React frontend, Spring Boot backend and PostgreSQL database.
+- [x] Set up the Expo (React Native) frontend, Spring Boot backend and PostgreSQL database.
 - [x] Implement GitHub authentication and profile synchronization.
 - [x] Implement user profiles and project submission, editing and deletion.
 - [ ] Implement the project feed, search and tag filtering.

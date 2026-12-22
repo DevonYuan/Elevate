@@ -1,14 +1,51 @@
 import { useCallback, useEffect, useState } from 'react'
-import { createProject, deleteProject, getMe, getProfile, logout, updateProject } from './api'
+import {
+  Alert,
+  Image,
+  Linking,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native'
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
+import { StatusBar } from 'expo-status-bar'
+import { GITHUB_LOGIN_URL, createProject, deleteProject, getMe, getProfile, logout, updateProject } from './api'
+import Button from './components/Button'
 import ProjectCard from './components/ProjectCard'
 import ProjectForm from './components/ProjectForm'
+import { colors, layout } from './theme'
 import type { ProjectPayload, UserProfile } from './types'
-import './App.css'
 
 type SessionState =
   | { status: 'loading' }
   | { status: 'signed-out' }
   | { status: 'signed-in'; login: string }
+
+function openSignIn() {
+  if (Platform.OS === 'web') {
+    window.location.assign(GITHUB_LOGIN_URL)
+  } else {
+    void Linking.openURL(GITHUB_LOGIN_URL).catch(() => {
+      // Ignore failures launching the browser.
+    })
+  }
+}
+
+function confirmDelete(): Promise<boolean> {
+  const message = 'Delete this project? This cannot be undone.'
+  if (Platform.OS === 'web') {
+    return Promise.resolve(window.confirm(message))
+  }
+  return new Promise((resolve) => {
+    Alert.alert('Delete project', message, [
+      { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
+      { text: 'Delete', style: 'destructive', onPress: () => resolve(true) },
+    ])
+  })
+}
 
 function App() {
   const [session, setSession] = useState<SessionState>({ status: 'loading' })
@@ -91,7 +128,7 @@ function App() {
   }
 
   async function handleDelete(id: string) {
-    if (!window.confirm('Delete this project? This cannot be undone.')) return
+    if (!(await confirmDelete())) return
     setDeletingId(id)
     setActionError(null)
     try {
@@ -104,133 +141,296 @@ function App() {
     }
   }
 
-  if (session.status === 'loading') {
-    return (
-      <main className="landing">
-        <p className="muted">Loading…</p>
-      </main>
-    )
-  }
-
-  if (session.status === 'signed-out') {
-    return (
-      <main className="landing">
-        <h1>
-          A community of students,
-          <br />
-          supporting one another.
-        </h1>
-        <p className="landing-copy">
-          Share what you build, discover what others are creating, and help student projects reach more
-          people.
-        </p>
-        <a className="button" href="/oauth2/authorization/github-app">
-          Sign in with GitHub
-        </a>
-      </main>
-    )
-  }
-
   const projects = profile?.projects ?? []
   const canCreate = profile ? profile.premium || projects.length < 1 : false
 
   return (
-    <div className="page">
-      <header className="topbar">
-        <div className="topbar-right">
-          {profile && (
-            <div className="user-chip">
-              {profile.avatarUrl && (
-                <img className="avatar" src={profile.avatarUrl} alt="" width={36} height={36} />
-              )}
-              <div className="user-chip-text">
-                <span className="user-name">{profile.displayName ?? profile.githubLogin}</span>
-                <a href={profile.profileUrl} target="_blank" rel="noreferrer" className="muted">
-                  @{profile.githubLogin}
-                </a>
-              </div>
-            </div>
-          )}
-          <button type="button" className="button secondary" onClick={handleSignOut}>
-            Sign out
-          </button>
-        </div>
-      </header>
-
-      <main className="dashboard">
-        <div className="dashboard-head">
-          <div>
-            <h2>Your projects</h2>
-            <p className="muted">Share something you built and let the community find it.</p>
-          </div>
-          {profile && canCreate && !showForm && (
-            <button
-              type="button"
-              className="button"
-              onClick={() => {
-                setShowForm(true)
-                setEditingId(null)
-              }}
-            >
-              Share a project
-            </button>
-          )}
-        </div>
-
-        {profileError && <p className="form-error">{profileError}</p>}
-        {actionError && <p className="form-error">{actionError}</p>}
-        {!profile && !profileError && <p className="muted">Loading your profile…</p>}
-
-        {profile && (
-          <>
-            {projects.length === 0 && !showForm && (
-              <div className="empty-state">
-                <p>You haven&apos;t shared any projects yet.</p>
-                <p className="muted">Add your GitHub repo or Instagram post so others can discover it.</p>
-              </div>
+    <SafeAreaProvider>
+      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+        <StatusBar style="dark" />
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+        >
+          <View style={styles.container}>
+            {session.status === 'loading' && (
+              <View style={styles.loading}>
+                <Text style={styles.muted}>Loading…</Text>
+              </View>
             )}
 
-            {projects.map((project) =>
-              editingId === project.id ? (
-                <ProjectForm
-                  key={project.id}
-                  initial={project}
-                  submitLabel="Save changes"
-                  onSubmit={(payload) => handleUpdate(project.id, payload)}
-                  onCancel={() => setEditingId(null)}
-                />
-              ) : (
-                <ProjectCard
-                  key={project.id}
-                  project={project}
-                  deleting={deletingId === project.id}
-                  onEdit={() => {
-                    setEditingId(project.id)
-                    setShowForm(false)
-                  }}
-                  onDelete={() => handleDelete(project.id)}
-                />
-              ),
+            {session.status === 'signed-out' && (
+              <View style={styles.landing}>
+                <Text style={styles.heading}>
+                  A community of students,{'\n'}supporting one another.
+                </Text>
+                <Text style={styles.landingCopy}>
+                  Share what you build, discover what others are creating, and help student projects
+                  reach more people.
+                </Text>
+                <Button label="Sign in with GitHub" onPress={openSignIn} style={styles.landingButton} />
+              </View>
             )}
 
-            {showForm && (
-              <ProjectForm
-                submitLabel="Share project"
-                onSubmit={handleCreate}
-                onCancel={() => setShowForm(false)}
-              />
-            )}
+            {session.status === 'signed-in' && (
+              <View style={styles.page}>
+                <View style={styles.topbar}>
+                  <View style={styles.topbarRight}>
+                    {profile && (
+                      <View style={styles.userChip}>
+                        {profile.avatarUrl && (
+                          <Image
+                            source={{ uri: profile.avatarUrl }}
+                            style={styles.avatar}
+                            accessibilityLabel="GitHub avatar"
+                          />
+                        )}
+                        <View style={styles.userChipText}>
+                          <Text style={styles.userName} numberOfLines={1}>
+                            {profile.displayName ?? profile.githubLogin}
+                          </Text>
+                          <Pressable
+                            accessibilityRole="link"
+                            onPress={() => {
+                              void Linking.openURL(profile.profileUrl).catch(() => {})
+                            }}
+                            hitSlop={8}
+                          >
+                            <Text style={styles.muted}>@{profile.githubLogin}</Text>
+                          </Pressable>
+                        </View>
+                      </View>
+                    )}
+                    <Button
+                      label="Sign out"
+                      variant="secondary"
+                      onPress={() => void handleSignOut()}
+                      style={styles.topbarButton}
+                    />
+                  </View>
+                </View>
 
-            {!canCreate && !showForm && (
-              <p className="limit-note">
-                Free accounts can share 1 project. Premium accounts will be able to share more soon.
-              </p>
+                <View style={styles.dashboard}>
+                  <View style={styles.dashboardHead}>
+                    <View style={styles.dashboardHeadText}>
+                      <Text style={styles.dashboardTitle}>Your projects</Text>
+                      <Text style={styles.subtitle}>
+                        Share something you built and let the community find it.
+                      </Text>
+                    </View>
+                    {profile && canCreate && !showForm && (
+                      <Button
+                        label="Share a project"
+                        onPress={() => {
+                          setShowForm(true)
+                          setEditingId(null)
+                        }}
+                      />
+                    )}
+                  </View>
+
+                  {profileError && <Text style={styles.formError}>{profileError}</Text>}
+                  {actionError && <Text style={styles.formError}>{actionError}</Text>}
+                  {!profile && !profileError && <Text style={styles.muted}>Loading your profile…</Text>}
+
+                  {profile && (
+                    <>
+                      {projects.length === 0 && !showForm && (
+                        <View style={styles.emptyState}>
+                          <Text style={styles.emptyText}>You haven&apos;t shared any projects yet.</Text>
+                          <Text style={styles.muted}>
+                            Add your GitHub repo or Instagram post so others can discover it.
+                          </Text>
+                        </View>
+                      )}
+
+                      {projects.map((project) =>
+                        editingId === project.id ? (
+                          <ProjectForm
+                            key={project.id}
+                            initial={project}
+                            submitLabel="Save changes"
+                            onSubmit={(payload) => handleUpdate(project.id, payload)}
+                            onCancel={() => setEditingId(null)}
+                          />
+                        ) : (
+                          <ProjectCard
+                            key={project.id}
+                            project={project}
+                            deleting={deletingId === project.id}
+                            onEdit={() => {
+                              setEditingId(project.id)
+                              setShowForm(false)
+                            }}
+                            onDelete={() => void handleDelete(project.id)}
+                          />
+                        ),
+                      )}
+
+                      {showForm && (
+                        <ProjectForm
+                          submitLabel="Share project"
+                          onSubmit={handleCreate}
+                          onCancel={() => setShowForm(false)}
+                        />
+                      )}
+
+                      {!canCreate && !showForm && (
+                        <Text style={styles.limitNote}>
+                          Free accounts can share 1 project. Premium accounts will be able to share
+                          more soon.
+                        </Text>
+                      )}
+                    </>
+                  )}
+                </View>
+              </View>
             )}
-          </>
-        )}
-      </main>
-    </div>
+          </View>
+        </ScrollView>
+      </SafeAreaView>
+    </SafeAreaProvider>
   )
 }
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+  scrollContent: {
+    flexGrow: 1,
+    paddingBottom: 64,
+  },
+  container: {
+    width: '100%',
+    maxWidth: layout.maxWidth,
+    alignSelf: 'center',
+    paddingHorizontal: layout.gutter,
+  },
+  loading: {
+    paddingVertical: 80,
+    alignItems: 'center',
+  },
+  landing: {
+    alignItems: 'center',
+    paddingTop: 80,
+    paddingBottom: 64,
+    gap: 16,
+  },
+  heading: {
+    fontSize: 40,
+    lineHeight: 45,
+    letterSpacing: -1.5,
+    fontWeight: '700',
+    textAlign: 'center',
+    color: colors.text,
+  },
+  landingCopy: {
+    maxWidth: 440,
+    textAlign: 'center',
+    color: colors.muted,
+    fontSize: 16,
+    lineHeight: 24,
+  },
+  landingButton: {
+    alignSelf: 'center',
+  },
+  page: {
+    paddingBottom: 64,
+  },
+  topbar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    paddingVertical: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  topbarRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    flexWrap: 'wrap',
+    gap: 12,
+    flexShrink: 1,
+  },
+  topbarButton: {
+    alignSelf: 'center',
+  },
+  userChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flexShrink: 1,
+  },
+  avatar: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+  },
+  userChipText: {
+    flexShrink: 1,
+  },
+  userName: {
+    fontSize: 14.4,
+    fontWeight: '600',
+    color: colors.text,
+  },
+  muted: {
+    color: colors.muted,
+    fontSize: 13.6,
+  },
+  dashboard: {
+    paddingTop: 32,
+    gap: 20,
+  },
+  dashboardHead: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 16,
+    flexWrap: 'wrap',
+  },
+  dashboardHeadText: {
+    flexShrink: 1,
+    flexGrow: 1,
+  },
+  dashboardTitle: {
+    fontSize: 21.6,
+    fontWeight: '700',
+    letterSpacing: -0.4,
+    marginBottom: 4,
+    color: colors.text,
+  },
+  subtitle: {
+    color: colors.muted,
+    fontSize: 13.6,
+    lineHeight: 20,
+  },
+  emptyState: {
+    paddingVertical: 32,
+    paddingHorizontal: 24,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: colors.border,
+    borderRadius: 12,
+    alignItems: 'center',
+    gap: 4,
+  },
+  emptyText: {
+    color: colors.text,
+    fontSize: 15,
+    textAlign: 'center',
+  },
+  formError: {
+    color: colors.danger,
+    fontSize: 14.4,
+  },
+  limitNote: {
+    color: colors.muted,
+    fontSize: 13.6,
+  },
+})
 
 export default App

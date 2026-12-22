@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { searchTags } from '../api'
+import { colors } from '../theme'
 import type { Tag } from '../types'
 
 type Props = {
@@ -16,7 +18,7 @@ function TagPicker({ selected, onChange, max = 5 }: Props) {
 
   useEffect(() => {
     const controller = new AbortController()
-    const timeout = window.setTimeout(() => {
+    const timeout = setTimeout(() => {
       const trimmed = query.trim()
       if (!trimmed) {
         setResults([])
@@ -42,7 +44,7 @@ function TagPicker({ selected, onChange, max = 5 }: Props) {
     }, 200)
 
     return () => {
-      window.clearTimeout(timeout)
+      clearTimeout(timeout)
       controller.abort()
     }
   }, [query])
@@ -64,64 +66,166 @@ function TagPicker({ selected, onChange, max = 5 }: Props) {
   const showResults = query.trim().length > 0
 
   return (
-    <div className="tag-picker">
+    <View style={styles.picker}>
       {selected.length > 0 && (
-        <div className="tag-selected">
+        <View style={styles.selectedRow}>
           {selected.map((tag) => (
-            <span className="tag" key={tag.name}>
-              {tag.label}
-              <button
-                type="button"
-                className="tag-remove"
-                aria-label={`Remove ${tag.label}`}
-                onClick={() => removeTag(tag.name)}
+            <View key={tag.name} style={styles.tag}>
+              <Text style={styles.tagText}>{tag.label}</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Remove ${tag.label}`}
+                onPress={() => removeTag(tag.name)}
+                hitSlop={8}
               >
-                ×
-              </button>
-            </span>
+                <Text style={styles.tagRemove}>×</Text>
+              </Pressable>
+            </View>
           ))}
-        </div>
+        </View>
       )}
 
-      <input
-        type="search"
+      <TextInput
         value={query}
-        onChange={(event) => setQuery(event.target.value)}
+        onChangeText={setQuery}
         placeholder="Search predefined tags (e.g. React, Python, machine learning)"
+        placeholderTextColor={colors.placeholder}
+        autoCapitalize="none"
+        autoCorrect={false}
+        style={styles.input}
       />
-      <span className="tag-hint">
+      <Text style={styles.hint}>
         {selected.length}/{max} selected — pick tags from the predefined taxonomy library
-      </span>
+      </Text>
 
       {showResults && (
-        <div className="tag-results">
-          {loading && <p className="tag-message">Searching…</p>}
-          {error && <p className="form-error">{error}</p>}
-          {!loading && !error && available.length === 0 && (
-            <p className="tag-message">No matching tags.</p>
-          )}
-          {!loading && !error && available.length > 0 && (
-            <ul>
-              {available.map((tag) => (
-                <li key={tag.name}>
-                  <button
-                    type="button"
-                    className="tag-option"
-                    disabled={atLimit}
-                    onClick={() => addTag(tag)}
-                    title={tag.description ?? undefined}
-                  >
-                    <span>{tag.label}</span>
-                    <span className="tag-facet">{tag.facet}</span>
-                  </button>
-                </li>
+        <View style={styles.results}>
+          <ScrollView
+            nestedScrollEnabled
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.resultsContent}
+          >
+            {loading && <Text style={styles.message}>Searching…</Text>}
+            {error && <Text style={styles.error}>{error}</Text>}
+            {!loading && !error && available.length === 0 && (
+              <Text style={styles.message}>No matching tags.</Text>
+            )}
+            {!loading &&
+              !error &&
+              available.map((tag) => (
+                <Pressable
+                  key={tag.name}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${tag.label}, ${tag.facet}${tag.description ? ` — ${tag.description}` : ''}`}
+                  accessibilityState={{ disabled: atLimit }}
+                  disabled={atLimit}
+                  onPress={() => addTag(tag)}
+                  style={({ pressed }) => [
+                    styles.option,
+                    pressed && !atLimit && styles.optionPressed,
+                    atLimit && styles.optionDisabled,
+                  ]}
+                >
+                  <Text style={styles.optionLabel}>{tag.label}</Text>
+                  <Text style={styles.facet}>{tag.facet}</Text>
+                </Pressable>
               ))}
-            </ul>
-          )}
-        </div>
+          </ScrollView>
+        </View>
       )}
-    </div>
+    </View>
   )
 }
+
+const styles = StyleSheet.create({
+  picker: {
+    gap: 6,
+  },
+  selectedRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  tag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.chipBackground,
+    borderRadius: 999,
+    paddingVertical: 2,
+    paddingHorizontal: 9,
+  },
+  tagText: {
+    color: colors.chipText,
+    fontSize: 12.5,
+  },
+  tagRemove: {
+    color: colors.muted,
+    fontSize: 15,
+    lineHeight: 18,
+  },
+  input: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    backgroundColor: colors.surface,
+    color: colors.text,
+    fontSize: 15,
+  },
+  hint: {
+    fontSize: 12,
+    color: colors.muted,
+  },
+  results: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 8,
+    backgroundColor: colors.surface,
+    maxHeight: 220,
+  },
+  resultsContent: {
+    padding: 4,
+  },
+  option: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 16,
+    borderRadius: 6,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+  },
+  optionPressed: {
+    backgroundColor: colors.subtleBackground,
+  },
+  optionDisabled: {
+    opacity: 0.5,
+  },
+  optionLabel: {
+    flexShrink: 1,
+    color: colors.text,
+    fontSize: 14.4,
+  },
+  facet: {
+    color: colors.muted,
+    fontSize: 11,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  message: {
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    fontSize: 13,
+    color: colors.muted,
+  },
+  error: {
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    fontSize: 14,
+    color: colors.danger,
+  },
+})
 
 export default TagPicker

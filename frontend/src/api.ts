@@ -1,4 +1,14 @@
+import { Platform } from 'react-native'
 import type { Project, ProjectPayload, Tag, User, UserProfile } from './types'
+
+// Android emulators reach the host machine through 10.0.2.2. Everything else
+// (web, iOS simulator, local devices) defaults to localhost. Override with
+// EXPO_PUBLIC_API_URL when the backend lives elsewhere.
+const defaultApiBaseUrl = Platform.OS === 'android' ? 'http://10.0.2.2:8080' : 'http://localhost:8080'
+
+export const API_BASE_URL = (process.env.EXPO_PUBLIC_API_URL ?? defaultApiBaseUrl).replace(/\/+$/, '')
+
+export const GITHUB_LOGIN_URL = `${API_BASE_URL}/oauth2/authorization/github-app`
 
 export class ApiError extends Error {
   status: number
@@ -11,7 +21,7 @@ export class ApiError extends Error {
 }
 
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, {
+  const res = await fetch(`${API_BASE_URL}${path}`, {
     credentials: 'include',
     ...init,
     headers: {
@@ -72,7 +82,7 @@ export function deleteProject(id: string): Promise<void> {
 }
 
 export async function logout(): Promise<void> {
-  const res = await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' })
+  const res = await fetch(`${API_BASE_URL}/api/auth/logout`, { method: 'POST', credentials: 'include' })
   if (!res.ok) {
     throw new ApiError(`Sign out failed (${res.status})`, res.status)
   }

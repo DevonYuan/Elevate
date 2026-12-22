@@ -1,32 +1,84 @@
-# React + TypeScript + Vite
+# Elevate Frontend (React Native + Expo)
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+The frontend is a React Native application built with [Expo](https://expo.dev) and TypeScript. It currently runs as a web app through Expo Web (`react-native-web`) at http://localhost:8081. The same components are written with React Native primitives (`View`, `Text`, `Pressable`, `TextInput`, `StyleSheet`) so iOS and Android builds can be added later with minimal code changes.
 
-Currently, two official plugins are available:
+## Prerequisites
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- **Node.js 20+ and npm** — required to install dependencies and run the app.
+- **No global Expo CLI needed** — use `npx expo` or the npm scripts below.
+- For the web app: nothing else is required.
+- For future native development (optional today): the [Expo Go](https://expo.dev/go) app on a device, and/or Xcode (iOS) and Android Studio (Android).
 
-## React Compiler
+## Dependencies
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Install everything with npm from the `frontend/` directory:
 
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```sh
+cd frontend
+npm install
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+The direct dependencies declared in `package.json` are:
+
+| Package | Purpose |
+| --- | --- |
+| `expo` | Expo SDK (Metro bundler, CLI, runtime) |
+| `expo-status-bar` | Status bar control that works across platforms |
+| `react` / `react-dom` | React renderer and web renderer |
+| `react-native` | Cross-platform UI primitives |
+| `react-native-web` | Runs React Native components in the browser |
+| `@expo/metro-runtime` | Web support for Expo's Metro bundler |
+| `react-native-safe-area-context` | Safe-area handling for notches and home indicators |
+
+Dev dependencies: `typescript`, `@types/react`, and `oxlint` (linting).
+
+When adding a new Expo/React Native library, install it with Expo so versions match the SDK:
+
+```sh
+npx expo install <package>
+```
+
+## Running locally
+
+Start the Spring Boot backend first (it listens on http://localhost:8080). Then:
+
+```sh
+npm run dev        # same as: npm run web
+```
+
+The app runs at http://localhost:8081. It calls the backend at http://localhost:8080 by default.
+
+### Configuration
+
+- **`EXPO_PUBLIC_API_URL`** (optional) — base URL of the Spring Boot backend. Defaults to `http://localhost:8080` on web/iOS and `http://10.0.2.2:8080` on the Android emulator. Put local overrides in `frontend/.env.local` (gitignored), for example `EXPO_PUBLIC_API_URL=http://localhost:8080`.
+- **Backend CORS and redirects** — the backend allows the origin configured by `FRONTEND_URL` in `backend/.env`. For local development it should be `http://localhost:8081/` (the default in `backend/.env.example`). Also set the GitHub App homepage URL to `http://localhost:8081/`; the OAuth callback stays at `http://localhost:8080/login/oauth2/code/github-app`.
+
+## Scripts
+
+| Command | Description |
+| --- | --- |
+| `npm run dev` / `npm run web` | Start the Expo web dev server on port 8081 |
+| `npm start` | Start the Expo dev server (choose a platform interactively) |
+| `npm run ios` | Start on the iOS simulator (requires Xcode) |
+| `npm run android` | Start on an Android emulator/device (requires Android Studio) |
+| `npm run typecheck` | Run `tsc --noEmit` |
+| `npm run lint` | Run `oxlint` |
+| `npm run build` | Type-check and export a static web build to `dist/` |
+
+## Project structure
+
+- `index.ts` — registers the root component with Expo.
+- `src/App.tsx` — landing page and signed-in dashboard.
+- `src/api.ts` — API client, backend base URL, and GitHub sign-in URL. This is the single place to adjust when moving to a different host or native auth.
+- `src/theme.ts` — shared colors and layout constants.
+- `src/components/` — `Button`, `ProjectCard`, `ProjectForm`, `TagPicker` (all React Native components).
+- `src/types.ts` — shared API types.
+- `app.json` — Expo app configuration (name, icons, web settings).
+- `env.d.ts` — typing for `EXPO_PUBLIC_*` environment variables.
+
+## Mobile notes
+
+The UI is already built with React Native primitives, so adding iOS/Android mainly involves running `npm run ios` or `npm run android`. Two web-specific pieces are isolated for that transition:
+
+- **Sign-in** — on web the app redirects to the backend OAuth endpoint in the same tab. On native, the app opens the URL via `Linking`, and cookie-based session auth will need to be adapted (e.g. a deep-link callback or token-based session).
+- **API base URL** — configured through `EXPO_PUBLIC_API_URL` in `src/api.ts`.

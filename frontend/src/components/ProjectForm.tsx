@@ -1,5 +1,8 @@
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
+import { StyleSheet, Text, TextInput, View } from 'react-native'
+import Button from './Button'
 import TagPicker from './TagPicker'
+import { colors } from '../theme'
 import type { Project, ProjectPayload, Tag } from '../types'
 
 type Props = {
@@ -18,8 +21,7 @@ function ProjectForm({ initial, submitLabel, onSubmit, onCancel }: Props) {
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
-  async function handleSubmit(event: FormEvent) {
-    event.preventDefault()
+  async function handleSubmit() {
     setError(null)
 
     if (!title.trim() || !description.trim()) {
@@ -59,72 +61,129 @@ function ProjectForm({ initial, submitLabel, onSubmit, onCancel }: Props) {
   }
 
   return (
-    <form className="project-form" onSubmit={handleSubmit}>
-      <h3>{initial ? 'Edit project' : 'Share a project'}</h3>
+    <View style={styles.form}>
+      <Text style={styles.heading}>{initial ? 'Edit project' : 'Share a project'}</Text>
 
-      <label>
-        Title
-        <input
-          type="text"
+      <View style={styles.field}>
+        <Text style={styles.label}>Title</Text>
+        <TextInput
           value={title}
-          onChange={(event) => setTitle(event.target.value)}
+          onChangeText={setTitle}
           maxLength={120}
           placeholder="e.g. Student Budget Tracker"
-          required
+          placeholderTextColor={colors.placeholder}
+          style={styles.input}
         />
-      </label>
+      </View>
 
-      <label>
-        Description
-        <textarea
+      <View style={styles.field}>
+        <Text style={styles.label}>Description</Text>
+        <TextInput
           value={description}
-          onChange={(event) => setDescription(event.target.value)}
+          onChangeText={setDescription}
           maxLength={2000}
-          rows={4}
+          multiline
+          numberOfLines={4}
+          textAlignVertical="top"
           placeholder="What does your project do? Who is it for?"
-          required
+          placeholderTextColor={colors.placeholder}
+          style={[styles.input, styles.textarea]}
         />
-      </label>
+      </View>
 
-      <label>
-        GitHub repository URL
-        <input
-          type="url"
+      <View style={styles.field}>
+        <Text style={styles.label}>GitHub repository URL</Text>
+        <TextInput
           value={githubUrl}
-          onChange={(event) => setGithubUrl(event.target.value)}
+          onChangeText={setGithubUrl}
+          keyboardType="url"
+          autoCapitalize="none"
+          autoCorrect={false}
           placeholder="https://github.com/you/project"
+          placeholderTextColor={colors.placeholder}
+          style={styles.input}
         />
-      </label>
+      </View>
 
-      <label>
-        Instagram post URL
-        <input
-          type="url"
+      <View style={styles.field}>
+        <Text style={styles.label}>Instagram post URL</Text>
+        <TextInput
           value={instagramUrl}
-          onChange={(event) => setInstagramUrl(event.target.value)}
+          onChangeText={setInstagramUrl}
+          keyboardType="url"
+          autoCapitalize="none"
+          autoCorrect={false}
           placeholder="https://www.instagram.com/p/..."
+          placeholderTextColor={colors.placeholder}
+          style={styles.input}
         />
-      </label>
+      </View>
 
-      <div className="form-field">
-        <span className="field-label">Tags</span>
+      <View style={styles.field}>
+        <Text style={styles.label}>Tags</Text>
         <TagPicker selected={selectedTags} onChange={setSelectedTags} />
-      </div>
+      </View>
 
-      {error && <p className="form-error">{error}</p>}
+      {error && <Text style={styles.error}>{error}</Text>}
 
-      <div className="form-actions">
-        <button type="submit" className="button" disabled={submitting}>
-          {submitting ? 'Saving…' : submitLabel}
-        </button>
+      <View style={styles.actions}>
+        <Button
+          label={submitting ? 'Saving…' : submitLabel}
+          onPress={() => void handleSubmit()}
+          disabled={submitting}
+        />
         {onCancel && (
-          <button type="button" className="button secondary" onClick={onCancel} disabled={submitting}>
-            Cancel
-          </button>
+          <Button label="Cancel" variant="secondary" onPress={onCancel} disabled={submitting} />
         )}
-      </div>
-    </form>
+      </View>
+    </View>
   )
 }
+
+const styles = StyleSheet.create({
+  form: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 12,
+    backgroundColor: colors.surface,
+    padding: 22,
+    gap: 14,
+  },
+  heading: {
+    fontSize: 17.6,
+    fontWeight: '600',
+    color: colors.text,
+  },
+  field: {
+    gap: 5,
+  },
+  label: {
+    fontSize: 13.6,
+    fontWeight: '500',
+    color: colors.text,
+  },
+  input: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    backgroundColor: colors.surface,
+    color: colors.text,
+    fontSize: 15,
+  },
+  textarea: {
+    minHeight: 110,
+  },
+  error: {
+    color: colors.danger,
+    fontSize: 14.4,
+  },
+  actions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+})
 
 export default ProjectForm
