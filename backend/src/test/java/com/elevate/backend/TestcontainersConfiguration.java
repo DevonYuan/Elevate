@@ -22,4 +22,10 @@ public class TestcontainersConfiguration {
 		return new InMemoryStorageService();
 	}
 
+		@Bean
+		@Primary
+		InMemoryGitHubClient gitHubClient() {
+				return new InMemoryGitHubClient();
+		}
+
 }

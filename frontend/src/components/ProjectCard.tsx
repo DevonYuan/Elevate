@@ -1,5 +1,7 @@
 import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import Button from './Button'
+import { activityLabels, githubStatsLabels } from '../activity'
+import { recordProjectActivity } from '../api'
 import { colors } from '../theme'
 import type { Project } from '../types'
 
@@ -31,6 +33,8 @@ function ProjectCard({
   const ownerName = owner.displayName ?? owner.githubLogin
   const ownerInitial = ownerName.trim().charAt(0).toUpperCase() || '?'
   const hasActions = Boolean(onEdit || onDelete)
+  const activity = activityLabels(project.activity)
+  const githubStats = githubStatsLabels(project.githubStats)
 
   const body = (
     <>
@@ -64,6 +68,15 @@ function ProjectCard({
           </View>
         ))}
       </View>
+
+      <Text style={styles.activityText}>
+        {activity.summary} · Measured on Elevate
+      </Text>
+      {githubStats && (
+        <Text style={styles.activityText}>
+          {githubStats.summary} · External (GitHub)
+        </Text>
+      )}
     </>
   )
 
@@ -139,7 +152,14 @@ function ProjectCard({
       )}
 
       <View style={styles.links}>
-        <Pressable accessibilityRole="link" onPress={() => openLink(githubUrl)} hitSlop={8}>
+        <Pressable
+          accessibilityRole="link"
+          onPress={() => {
+            void recordProjectActivity(project.id, 'GITHUB_CLICK')
+            openLink(githubUrl)
+          }}
+          hitSlop={8}
+        >
           <Text style={styles.link}>GitHub repository ↗</Text>
         </Pressable>
       </View>
@@ -265,6 +285,10 @@ const styles = StyleSheet.create({
     fontSize: 14.4,
     borderBottomWidth: 1,
     borderBottomColor: colors.linkUnderline,
+  },
+  activityText: {
+    color: colors.muted,
+    fontSize: 12.5,
   },
 })
 

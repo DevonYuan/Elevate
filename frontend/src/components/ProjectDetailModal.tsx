@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import {
   Image,
   Linking,
@@ -12,12 +12,15 @@ import {
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { BlurView } from 'expo-blur'
+import { activityLabels, githubStatsLabels } from '../activity'
+import { getProject, recordProjectActivity, refreshProjectGitHubStats } from '../api'
 import { colors } from '../theme'
 import type { Project } from '../types'
 
 type Props = {
   project: Project | null
   onClose: () => void
+  canRefreshGitHubStats?: boolean
 }
 
 function openLink(url: string) {
@@ -26,7 +29,43 @@ function openLink(url: string) {
   })
 }
 
-function ProjectDetailModal({ project, onClose }: Props) {
+type DetailRefresh = {
+  projectId: string
+  project: Project
+}
+
+type DetailRefreshError = {
+  projectId: string
+  message: string
+}
+
+function ProjectDetailModal({ project, onClose, canRefreshGitHubStats = false }: Props) {
+  const projectId = project?.id ?? null
+  const [refreshed, setRefreshed] = useState<DetailRefresh | null>(null)
+  const [refreshingStats, setRefreshingStats] = useState(false)
+  const [statsError, setStatsError] = useState<DetailRefreshError | null>(null)
+
+  useEffect(() => {
+    if (projectId) void recordProjectActivity(projectId, 'VISIT')
+  }, [projectId])
+
+  // Show the feed/dashboard data immediately, then refresh it so the modal also
+  // picks up newer cached GitHub statistics.
+  useEffect(() => {
+    if (!project) return
+    let cancelled = false
+    getProject(project.id)
+      .then((fresh) => {
+        if (!cancelled) setRefreshed({ projectId: project.id, project: fresh })
+      })
+      .catch(() => {
+        // Keep showing the project passed from the feed if the refresh fails.
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [project])
+
   useEffect(() => {
     if (!project || Platform.OS !== 'web' || typeof window === 'undefined') return
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -36,8 +75,29 @@ function ProjectDetailModal({ project, onClose }: Props) {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [project, onClose])
 
-  const ownerName = project ? (project.owner.displayName ?? project.owner.githubLogin) : ''
+  const active = project && refreshed?.projectId === project.id ? refreshed.project : project
+  const ownerName = active ? (active.owner.displayName ?? active.owner.githubLogin) : ''
   const ownerInitial = ownerName.trim().charAt(0).toUpperCase() || '?'
+  const activity = active ? activityLabels(active.activity) : null
+  const githubStats = active ? githubStatsLabels(active.githubStats) : null
+  const visibleStatsError = active && statsError?.projectId === active.id ? statsError.message : null
+
+  async function handleRefreshGitHubStats() {
+    if (!active || refreshingStats) return
+    setRefreshingStats(true)
+    setStatsError(null)
+    try {
+      const updated = await refreshProjectGitHubStats(active.id)
+      setRefreshed({ projectId: active.id, project: updated })
+    } catch (err) {
+      setStatsError({
+        projectId: active.id,
+        message: err instanceof Error ? err.message : 'Unable to refresh GitHub stats.',
+      })
+    } finally {
+      setRefreshingStats(false)
+    }
+  }
 
   return (
     <Modal
@@ -56,7 +116,7 @@ function ProjectDetailModal({ project, onClose }: Props) {
           accessibilityLabel="Close project details"
         />
         <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']} pointerEvents="box-none">
-          {project && (
+          {active && (
             <View style={styles.panel} accessibilityViewIsModal>
               <View style={styles.panelHeader}>
                 <Text style={styles.panelLabel}>Project</Text>
@@ -76,9 +136,9 @@ function ProjectDetailModal({ project, onClose }: Props) {
                 keyboardShouldPersistTaps="handled"
               >
                 <View style={styles.ownerRow}>
-                  {project.owner.avatarUrl ? (
+                  {active.owner.avatarUrl ? (
                     <Image
-                      source={{ uri: project.owner.avatarUrl }}
+                      source={{ uri: active.owner.avatarUrl }}
                       style={styles.ownerAvatar}
                       accessibilityLabel={`${ownerName} avatar`}
                     />
@@ -93,20 +153,20 @@ function ProjectDetailModal({ project, onClose }: Props) {
                     </Text>
                     <Pressable
                       accessibilityRole="link"
-                      onPress={() => openLink(project.owner.profileUrl)}
+                      onPress={() => openLink(active.owner.profileUrl)}
                       hitSlop={8}
                     >
-                      <Text style={styles.ownerLogin}>@{project.owner.githubLogin}</Text>
+                      <Text style={styles.ownerLogin}>@{active.owner.githubLogin}</Text>
                     </Pressable>
                   </View>
                 </View>
 
-                <Text style={styles.title}>{project.title}</Text>
-                <Text style={styles.description}>{project.description}</Text>
+                <Text style={styles.title}>{active.title}</Text>
+                <Text style={styles.description}>{active.description}</Text>
 
-                {project.images.length > 0 && (
+                {active.images.length > 0 && (
                   <View style={styles.imageList}>
-                    {project.images.map((image, index) => (
+                    {active.images.map((image, index) => (
                       <Image
                         key={image.id}
                         source={{ uri: image.url }}
@@ -119,7 +179,7 @@ function ProjectDetailModal({ project, onClose }: Props) {
                 )}
 
                 <View style={styles.tagList}>
-                  {project.tags.map((tag) => (
+                  {active.tags.map((tag) => (
                     <View
                       key={tag.name}
                       style={styles.tag}
@@ -130,10 +190,42 @@ function ProjectDetailModal({ project, onClose }: Props) {
                   ))}
                 </View>
 
+                <View style={styles.statsBlock}>
+                  {activity && (
+                    <Text style={styles.activityText}>
+                      {activity.summary} · Measured on Elevate
+                    </Text>
+                  )}
+                  <View style={styles.externalRow}>
+                    <Text style={styles.activityText}>
+                      {githubStats
+                        ? `${githubStats.summary} · External (GitHub)`
+                        : 'GitHub stats unavailable · External (GitHub)'}
+                    </Text>
+                    {canRefreshGitHubStats && (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Refresh GitHub stats"
+                        onPress={() => void handleRefreshGitHubStats()}
+                        disabled={refreshingStats}
+                        hitSlop={8}
+                      >
+                        <Text style={styles.refreshLink}>
+                          {refreshingStats ? 'Refreshing…' : 'Refresh'}
+                        </Text>
+                      </Pressable>
+                    )}
+                  </View>
+                  {visibleStatsError && <Text style={styles.statsError}>{visibleStatsError}</Text>}
+                </View>
+
                 <View style={styles.links}>
                   <Pressable
                     accessibilityRole="link"
-                    onPress={() => openLink(project.githubUrl)}
+                    onPress={() => {
+                      void recordProjectActivity(active.id, 'GITHUB_CLICK')
+                      openLink(active.githubUrl)
+                    }}
                     hitSlop={8}
                   >
                     <Text style={styles.link}>GitHub repository ↗</Text>
@@ -293,6 +385,31 @@ const styles = StyleSheet.create({
     fontSize: 15,
     borderBottomWidth: 1,
     borderBottomColor: colors.linkUnderline,
+  },
+  activityText: {
+    color: colors.muted,
+    fontSize: 13.5,
+  },
+  statsBlock: {
+    gap: 4,
+  },
+  externalRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 8,
+  },
+  refreshLink: {
+    color: colors.accent,
+    fontSize: 13.5,
+    fontWeight: '600',
+    borderBottomWidth: 1,
+    borderBottomColor: colors.linkUnderline,
+  },
+  statsError: {
+    color: colors.danger,
+    fontSize: 12.5,
+    fontWeight: '600',
   },
 })
 

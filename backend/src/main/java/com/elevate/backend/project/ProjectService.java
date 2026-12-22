@@ -1,5 +1,10 @@
 package com.elevate.backend.project;
 
+import com.elevate.backend.community.ProjectActivityService;
+import com.elevate.backend.community.ProjectActivitySummary;
+import com.elevate.backend.integration.GitHubRepositoryRef;
+import com.elevate.backend.integration.GitHubRepositoryStats;
+import com.elevate.backend.integration.GitHubStatsService;
 import com.elevate.backend.user.User;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -17,6 +22,9 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -61,10 +69,17 @@ public class ProjectService {
 
 	private final StorageService storage;
 
-	public ProjectService(ProjectRepository projects, TagRepository tags, StorageService storage) {
+	private final ProjectActivityService activity;
+
+	private final GitHubStatsService githubStats;
+
+	public ProjectService(ProjectRepository projects, TagRepository tags, StorageService storage,
+			ProjectActivityService activity, GitHubStatsService githubStats) {
 		this.projects = projects;
 		this.tags = tags;
 		this.storage = storage;
+		this.activity = activity;
+		this.githubStats = githubStats;
 	}
 
 	@Transactional
@@ -119,10 +134,15 @@ public class ProjectService {
 				: projects.findWithDetailsByIdIn(ids)
 					.stream()
 					.collect(Collectors.toMap(Project::getId, project -> project));
+		Map<UUID, ProjectActivitySummary> activityCounts = activity.countsForProjects(ids);
+		List<Project> matched = ids.stream().map(byId::get).filter(Objects::nonNull).toList();
+		Map<UUID, GitHubRepositoryStats> statsByProject = githubStatsFor(matched, false);
 		List<ProjectResponse> items = ids.stream()
 			.map(byId::get)
 			.filter(Objects::nonNull)
-			.map(this::toResponse)
+			.map(project -> toResponse(project,
+					activityCounts.getOrDefault(project.getId(), ProjectActivitySummary.EMPTY),
+					statsByProject.get(project.getId())))
 			.toList();
 		return new ProjectFeedResponse(items, matches.getNumber(), matches.getSize(), matches.getTotalElements(),
 				matches.hasNext());
@@ -137,7 +157,27 @@ public class ProjectService {
 
 	@Transactional(readOnly = true)
 	public List<ProjectResponse> findByOwner(UUID ownerId) {
-		return projects.findByOwner_IdOrderByCreatedAtDesc(ownerId).stream().map(this::toResponse).toList();
+		List<Project> owned = projects.findByOwner_IdOrderByCreatedAtDesc(ownerId);
+		Map<UUID, ProjectActivitySummary> activityCounts = activity
+			.countsForProjects(owned.stream().map(Project::getId).toList());
+		Map<UUID, GitHubRepositoryStats> statsByProject = githubStatsFor(owned, false);
+		return owned.stream()
+			.map(project -> toResponse(project,
+					activityCounts.getOrDefault(project.getId(), ProjectActivitySummary.EMPTY),
+					statsByProject.get(project.getId())))
+			.toList();
+	}
+
+	/**
+	 * Force-refresh the cached GitHub statistics for a project and return the updated
+	 * project.
+	 */
+	@Transactional(readOnly = true)
+	public ProjectResponse refreshGitHubStats(UUID projectId) {
+		Project project = projects.findWithDetailsById(projectId)
+			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Project not found"));
+		Map<UUID, GitHubRepositoryStats> statsByProject = githubStatsFor(List.of(project), true);
+		return toResponse(project, activity.countsForProject(projectId), statsByProject.get(projectId));
 	}
 
 	@Transactional
@@ -217,7 +257,39 @@ public class ProjectService {
 	}
 
 	private ProjectResponse toResponse(Project project) {
-		return ProjectResponse.from(project, storage::publicUrl);
+		return toResponse(project, activity.countsForProject(project.getId()),
+				githubStats.statsForUrl(project.getGithubUrl(), false));
+	}
+
+	private ProjectResponse toResponse(Project project, ProjectActivitySummary activitySummary,
+			GitHubRepositoryStats githubRepositoryStats) {
+		return ProjectResponse.from(project, storage::publicUrl, activitySummary, githubRepositoryStats);
+	}
+
+	private Map<UUID, GitHubRepositoryStats> githubStatsFor(Collection<Project> projects, boolean forceRefresh) {
+		if (projects.isEmpty()) {
+			return Map.of();
+		}
+		Map<UUID, GitHubRepositoryRef> refsByProject = new LinkedHashMap<>();
+		List<GitHubRepositoryRef> refs = new ArrayList<>();
+		for (Project project : projects) {
+			GitHubRepositoryRef.parse(project.getGithubUrl()).ifPresent(ref -> {
+				refsByProject.put(project.getId(), ref);
+				refs.add(ref);
+			});
+		}
+		if (refs.isEmpty()) {
+			return Map.of();
+		}
+		Map<String, GitHubRepositoryStats> resolved = githubStats.statsForRefs(refs, forceRefresh);
+		Map<UUID, GitHubRepositoryStats> byProject = new HashMap<>();
+		refsByProject.forEach((projectId, ref) -> {
+			GitHubRepositoryStats stats = resolved.get(ref.cacheKey());
+			if (stats != null) {
+				byProject.put(projectId, stats);
+			}
+		});
+		return byProject;
 	}
 
 	private String detectImageExtension(byte[] data) {

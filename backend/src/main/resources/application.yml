@@ -43,6 +43,16 @@ app:
     supabase-url: ${SUPABASE_URL:}
     service-role-key: ${SUPABASE_SERVICE_ROLE_KEY:}
     bucket: ${SUPABASE_STORAGE_BUCKET:project-images}
+  activity:
+    # Salt used to hash anonymous visitor identifiers (IP + user agent) for duplicate prevention.
+    hash-salt: ${ACTIVITY_HASH_SALT:elevate-local-activity-salt}
+  github:
+    api-base-url: ${GITHUB_API_BASE_URL:https://api.github.com}
+    # Optional server-side GitHub token to raise the API rate limit (60/h unauthenticated, 5000/h authenticated).
+    api-token: ${GITHUB_API_TOKEN:}
+    stats-ttl: ${GITHUB_STATS_TTL:PT10M}
+    connect-timeout: ${GITHUB_CONNECT_TIMEOUT:PT2S}
+    read-timeout: ${GITHUB_READ_TIMEOUT:PT3S}
 
 server:
   port: ${SERVER_PORT:8080}

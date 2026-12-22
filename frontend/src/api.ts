@@ -98,6 +98,14 @@ export function createProject(payload: ProjectPayload): Promise<Project> {
   })
 }
 
+export function getProject(id: string): Promise<Project> {
+  return apiFetch<Project>(`/api/projects/${id}`)
+}
+
+export function refreshProjectGitHubStats(id: string): Promise<Project> {
+  return apiFetch<Project>(`/api/projects/${id}/github/refresh`, { method: 'POST' })
+}
+
 export function updateProject(id: string, payload: ProjectPayload): Promise<Project> {
   return apiFetch<Project>(`/api/projects/${id}`, {
     method: 'PUT',
@@ -133,6 +141,33 @@ export function uploadProjectImage(
 
 export function deleteProjectImage(projectId: string, imageId: string): Promise<void> {
   return apiFetch<void>(`/api/projects/${projectId}/images/${imageId}`, { method: 'DELETE' })
+}
+
+export type ProjectActivityType = 'VISIT' | 'GITHUB_CLICK'
+
+// Visits are recorded at most once per project per day from this browser session;
+// the backend also deduplicates per viewer, project and UTC day.
+const recordedVisits = new Set<string>()
+
+/**
+ * Record an on-platform activity event. This is best-effort and never throws so
+ * it can be fired alongside opening a project or following an outbound link.
+ */
+export function recordProjectActivity(projectId: string, type: ProjectActivityType): Promise<void> {
+  if (type === 'VISIT') {
+    const key = `${projectId}:${new Date().toISOString().slice(0, 10)}`
+    if (recordedVisits.has(key)) return Promise.resolve()
+    recordedVisits.add(key)
+  }
+  return fetch(`${API_BASE_URL}/api/projects/${projectId}/activity`, {
+    method: 'POST',
+    credentials: 'include',
+    keepalive: true,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ type }),
+  })
+    .then(() => undefined)
+    .catch(() => undefined)
 }
 
 export async function logout(): Promise<void> {

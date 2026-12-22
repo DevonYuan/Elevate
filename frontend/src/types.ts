@@ -32,6 +32,18 @@ export type ProjectImage = {
   fileSize: number
 }
 
+export type ProjectActivity = {
+  visits: number
+  githubClicks: number
+}
+
+export type GitHubRepositoryStats = {
+  repository: string
+  stars: number
+  forks: number
+  fetchedAt: string
+}
+
 export type Project = {
   id: string
   title: string
@@ -39,6 +51,8 @@ export type Project = {
   githubUrl: string
   tags: Tag[]
   images: ProjectImage[]
+  activity: ProjectActivity
+  githubStats: GitHubRepositoryStats | null
   owner: ProjectOwner
   createdAt: string
   updatedAt: string
@@ -46,6 +60,8 @@ export type Project = {
 
 export type UserProfile = User & {
   projects: Project[]
+  supportGiven: number
+  supportReceived: number
 }
 
 export type ProjectFeed = {

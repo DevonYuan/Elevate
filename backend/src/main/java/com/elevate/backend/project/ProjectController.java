@@ -82,4 +82,9 @@ public class ProjectController {
 		projects.removeImage(owner, id, imageId);
 	}
 
+	@PostMapping("/{id}/github/refresh")
+	public ProjectResponse refreshGitHubStats(@PathVariable UUID id) {
+		return projects.refreshGitHubStats(id);
+	}
+
 }

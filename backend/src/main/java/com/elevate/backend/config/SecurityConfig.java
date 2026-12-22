@@ -29,6 +29,8 @@ public class SecurityConfig {
 				.requestMatchers(HttpMethod.GET, "/api/projects", "/api/projects/**", "/api/users/**", "/api/tags",
 						"/api/tags/**")
 				.permitAll()
+				.requestMatchers(HttpMethod.POST, "/api/projects/*/activity")
+				.permitAll()
 				.anyRequest().authenticated())
 			.oauth2Login(oauth2 -> oauth2
 				.userInfoEndpoint(userInfo -> userInfo.userService(gitHubOAuth2UserService))

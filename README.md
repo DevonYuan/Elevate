@@ -129,6 +129,29 @@ The bucket must be public for reads and configured with the same file size/MIME 
 
 Deleting an image or project removes the corresponding storage objects. The frontend uses `expo-image-picker` (the **Add images** button in the project form), supports dragging and dropping images on web, and displays the images in project cards. While the project form is open, files can be dropped anywhere on the page (a full-page overlay confirms the drop target), and images dragged directly from another browser tab or web page are fetched and added too when the source allows it. Validation messages for rejected drops appear directly under the drop zone.
 
+## On-Platform Activity Tracking
+
+The app measures two kinds of on-platform support and keeps them separate from external metrics (such as GitHub stars and forks, which are fetched separately — see GitHub Repository Statistics below):
+
+- **Visits** — recorded when a project's detail modal is opened.
+- **GitHub clicks** — recorded when a visitor clicks the **GitHub repository** link for a project.
+
+These counts are shown on project cards and in the project detail modal, labelled **“Measured on Elevate”**.
+
+Duplicate prevention: each viewer can contribute at most one visit and one GitHub click per project per UTC day. Signed-in viewers are identified by account; anonymous viewers by a salted HMAC hash of IP address and user agent (the raw values are never stored). Project owners' own visits and clicks are ignored, and a unique `dedupe_key` with `INSERT ... ON CONFLICT DO NOTHING` makes deduplication atomic under concurrent requests. Activity rows live in the `project_activity` table (migration `V9`) and are removed when their project is deleted.
+
+Public contribution information: `supportGiven` counts a member's deduplicated visits and GitHub clicks on other members' projects, while `supportReceived` counts deduplicated visits and clicks from other signed-in members on their own projects. Anonymous activity counts toward project metrics only. Both values are returned by `GET /api/users/{githubLogin}` and shown in the signed-in dashboard under **Your contribution**.
+
+API:
+
+- `POST /api/projects/{id}/activity` — public (signed-in or anonymous) with a JSON body of `{"type": "VISIT"}` or `{"type": "GITHUB_CLICK"}`; returns the project's deduplicated totals `{ "visits": 0, "githubClicks": 0 }`.
+- Project responses (`GET /api/projects`, `GET /api/projects/{id}`, and profile projects) include `activity: { visits, githubClicks }`.
+- `GET /api/users/{githubLogin}` includes `supportGiven` and `supportReceived`.
+
+Configuration in `backend/.env`:
+
+- `ACTIVITY_HASH_SALT` (optional) — salt for hashing anonymous visitor identifiers. Set a random secret in production; a local development default is used when unset.
+
 ## GitHub Integration
 
 - Allow users to authenticate using GitHub.
@@ -137,6 +160,21 @@ Deleting an image or project removes the corresponding storage objects. The fron
 - Retrieve and cache public repository information, including star counts.
 - GitHub supports checking an authorized user's current star status through `GET /user/starred/{owner}/{repo}`, with appropriate read permissions. This cannot establish whether the star originated from this app or whether it is genuine. Any individual verification feature should be evaluated against GitHub's policies and must not be used to incentivize artificial engagement or reciprocal starring.
 
+## GitHub Repository Statistics
+
+Projects show **external** GitHub metrics (stars and forks) alongside the on-platform measured activity, clearly labelled separately:
+
+- **Fetching:** The backend calls the GitHub REST API `GET /repos/{owner}/{repo}` for each project's `githubUrl` (parsing `github.com/{owner}/{repo}` URLs, including `.git` suffixes and sub-paths) and stores `stars`, `forks`, the ETag and `fetched_at` in `github_repository_cache` (migration `V10`).
+- **Caching:** Stats are cached for 10 minutes by default (`GITHUB_STATS_TTL`). Refreshes use conditional requests with the stored ETag (GitHub replies `304 Not Modified` when unchanged), are shared by all projects pointing at the same repository (case-insensitive `owner/repo` key), and run concurrently.
+- **Failure handling:** If GitHub is unreachable or rate-limited, stale cached values are served when available; otherwise the project is returned without stats (`githubStats: null`). A 404 (private or missing repository) is cached as unavailable until the TTL expires.
+- **API:**
+  - Project responses include `githubStats: { repository, stars, forks, fetchedAt }` (or `null`).
+  - `POST /api/projects/{id}/github/refresh` (authenticated) bypasses the cache TTL for one project and returns the updated project.
+- **Rate limits:** Unauthenticated GitHub API requests are limited to 60 per hour per IP. Optionally set `GITHUB_API_TOKEN` in `backend/.env` to raise the limit to 5000 per hour. Other optional settings: `GITHUB_STATS_TTL` (ISO-8601 duration, default `PT10M`), `GITHUB_API_BASE_URL` (default `https://api.github.com`), `GITHUB_CONNECT_TIMEOUT`/`GITHUB_READ_TIMEOUT` (defaults `PT2S`/`PT3S`).
+- **Frontend:** Project cards show `N stars · M forks · External (GitHub)` below the measured activity line. The detail modal shows the same and, for signed-in members, a **Refresh** action that forces a refresh. Opening the modal also re-fetches the project detail so newer stats appear.
+
+GitHub stars are external metrics: they are shown for context and are not mixed into on-platform support totals (`supportGiven`/`supportReceived`). Checking a signed-in user's own star status via `GET /user/starred/{owner}/{repo}` is not implemented; any such feature must respect GitHub's policies and must not be used to incentivize artificial engagement.
+
 ## Development Roadmap
 
 - [x] Set up the Expo (React Native) frontend, Spring Boot backend and PostgreSQL database.
@@ -144,8 +182,8 @@ Deleting an image or project removes the corresponding storage objects. The fron
 - [x] Implement user profiles and project submission, editing and deletion.
 - [x] Implement the project feed, search and tag filtering.
 - [x] Add project image storage (up to 3 images per project via Supabase Storage).
-- [ ] Implement on-platform activity tracking with duplicate prevention, distinguishing measured visits and clicks from external metrics.
-- [ ] Integrate GitHub repository statistics.
+- [x] Implement on-platform activity tracking with duplicate prevention, distinguishing measured visits and clicks from external metrics.
+- [x] Integrate GitHub repository statistics.
 - [ ] Implement basic security, testing and moderation throughout development.
 - [ ] Test the MVP with an initial community of students.
 - [ ] Determine hosting and deployment requirements.

@@ -221,7 +221,10 @@ function App() {
                     <Pressable
                       accessibilityRole="button"
                       accessibilityState={{ selected: view === 'projects' }}
-                      onPress={() => setView('projects')}
+                      onPress={() => {
+                        setView('projects')
+                        if (login) void refreshProfile(login)
+                      }}
                       style={[styles.navItem, view === 'projects' && styles.navItemActive]}
                     >
                       <Text style={[styles.navLabel, view === 'projects' && styles.navLabelActive]}>
@@ -294,6 +297,20 @@ function App() {
                     )}
                   </View>
 
+                  {profile && (
+                    <View style={styles.supportCard}>
+                      <Text style={styles.supportTitle}>Your contribution</Text>
+                      <Text style={styles.supportText}>
+                        Support given: {profile.supportGiven} · Support received:{' '}
+                        {profile.supportReceived}
+                      </Text>
+                      <Text style={styles.supportNote}>
+                        Measured on Elevate: deduplicated visits and GitHub link clicks from other
+                        members. External metrics like GitHub stars are tracked separately.
+                      </Text>
+                    </View>
+                  )}
+
                   {profileError && <Text style={styles.formError}>{profileError}</Text>}
                   {actionError && <Text style={styles.formError}>{actionError}</Text>}
                   {!profile && !profileError && <Text style={styles.muted}>Loading your profile…</Text>}
@@ -362,7 +379,11 @@ function App() {
           </View>
         </ScrollView>
       </SafeAreaView>
-      <ProjectDetailModal project={selectedProject} onClose={closeProjectModal} />
+      <ProjectDetailModal
+        project={selectedProject}
+        onClose={closeProjectModal}
+        canRefreshGitHubStats={session.status === 'signed-in'}
+      />
     </SafeAreaProvider>
   )
 }
@@ -533,6 +554,32 @@ const styles = StyleSheet.create({
   formError: {
     color: colors.danger,
     fontSize: 14.4,
+  },
+  supportCard: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 12,
+    backgroundColor: colors.surface,
+    paddingVertical: 14,
+    paddingHorizontal: 18,
+    gap: 4,
+  },
+  supportTitle: {
+    color: colors.muted,
+    fontSize: 11.5,
+    fontWeight: '600',
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+  },
+  supportText: {
+    color: colors.text,
+    fontSize: 14.4,
+    fontWeight: '500',
+  },
+  supportNote: {
+    color: colors.muted,
+    fontSize: 12.5,
+    lineHeight: 18,
   },
   limitNote: {
     color: colors.muted,
