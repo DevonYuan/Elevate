@@ -32,7 +32,7 @@ The direct dependencies declared in `package.json` are:
 | `@expo/metro-runtime` | Web support for Expo's Metro bundler |
 | `react-native-safe-area-context` | Safe-area handling for notches and home indicators |
 
-Dev dependencies: `typescript`, `@types/react`, and `oxlint` (linting).
+Dev dependencies: `typescript`, `@types/react`, `@types/react-dom`, and `oxlint` (linting).
 
 When adding a new Expo/React Native library, install it with Expo so versions match the SDK:
 
@@ -73,7 +73,7 @@ The app runs at http://localhost:8081. It calls the backend at http://localhost:
 - `src/App.tsx` — landing page and signed-in dashboard.
 - `src/api.ts` — API client, backend base URL, and GitHub sign-in URL. This is the single place to adjust when moving to a different host or native auth.
 - `src/theme.ts` — shared colors and layout constants.
-- `src/components/` — `Button`, `ExploreFeed`, `ProjectCard`, `ProjectDetailModal`, `ProjectForm`, `TagPicker` (all React Native components). `ExploreFeed` is the public project feed with debounced search, tag filtering, and pagination. Clicking a card opens `ProjectDetailModal`, a large detail view over a blurred, dimmed backdrop. `ProjectForm` supports selecting up to 3 images via `expo-image-picker`.
+- `src/components/` — `Button`, `ExploreFeed`, `ProjectCard`, `ProjectDetailModal`, `ProjectForm`, `TagPicker` (all React Native components). `ExploreFeed` is the public project feed with debounced search, tag filtering, and pagination. Clicking a card opens `ProjectDetailModal`, a large detail view over a blurred, dimmed backdrop. `ProjectForm` supports selecting up to 3 images via `expo-image-picker` or by dragging and dropping images on web (`ImageDropZone.web.tsx`; `ImageDropZone.tsx` is the native fallback). On web, drops are accepted anywhere on the page while the form is open, a full-page overlay confirms the drop target, and images dragged from another browser tab or web page are supported when the source permits fetching. Image validation errors are shown directly under the drop zone.
 - `src/types.ts` — shared API types.
 - `app.json` — Expo app configuration (name, icons, web settings).
 - `env.d.ts` — typing for `EXPO_PUBLIC_*` environment variables.

@@ -127,7 +127,7 @@ The bucket must be public for reads and configured with the same file size/MIME 
 - `POST /api/projects/{id}/images` — multipart upload with form field `image`
 - `DELETE /api/projects/{id}/images/{imageId}` — remove an image
 
-Deleting an image or project removes the corresponding storage objects. The frontend uses `expo-image-picker` (the **Add images** button in the project form) and displays the images in project cards.
+Deleting an image or project removes the corresponding storage objects. The frontend uses `expo-image-picker` (the **Add images** button in the project form), supports dragging and dropping images on web, and displays the images in project cards. While the project form is open, files can be dropped anywhere on the page (a full-page overlay confirms the drop target), and images dragged directly from another browser tab or web page are fetched and added too when the source allows it. Validation messages for rejected drops appear directly under the drop zone.
 
 ## GitHub Integration
 

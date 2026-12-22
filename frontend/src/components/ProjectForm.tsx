@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Image, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import * as ImagePicker from 'expo-image-picker'
 import Button from './Button'
+import ImageDropZone from './ImageDropZone'
 import TagPicker from './TagPicker'
 import { colors } from '../theme'
 import type {
@@ -15,6 +16,14 @@ import type {
 const MAX_IMAGES = 3
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024
 const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
+
+type PendingImageInput = {
+  uri: string
+  fileName: string | null
+  mimeType: string | null
+  fileSize: number | null
+  file?: File
+}
 
 type Props = {
   initial?: Project
@@ -32,18 +41,56 @@ function ProjectForm({ initial, submitLabel, onSubmit, onCancel }: Props) {
   const [removedImageIds, setRemovedImageIds] = useState<string[]>([])
   const [pendingImages, setPendingImages] = useState<PendingProjectImage[]>([])
   const [error, setError] = useState<string | null>(null)
+  const [imageError, setImageError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
   const visibleExistingImages = existingImages.filter((image) => !removedImageIds.includes(image.id))
   const imageCount = visibleExistingImages.length + pendingImages.length
   const atImageLimit = imageCount >= MAX_IMAGES
 
+  function addPendingImages(candidates: PendingImageInput[]) {
+    const remaining = MAX_IMAGES - imageCount
+    if (remaining <= 0) {
+      setImageError(`A project can have at most ${MAX_IMAGES} images.`)
+      return
+    }
+    const accepted: PendingProjectImage[] = []
+    let rejectionMessage: string | null = null
+    for (const candidate of candidates) {
+      if (accepted.length >= remaining) {
+        rejectionMessage = `A project can have at most ${MAX_IMAGES} images.`
+        break
+      }
+      const mimeType = candidate.mimeType ?? candidate.file?.type ?? null
+      const fileSize = candidate.fileSize ?? candidate.file?.size ?? null
+      if (fileSize != null && fileSize > MAX_IMAGE_BYTES) {
+        rejectionMessage = 'Images must be 5 MB or smaller.'
+        continue
+      }
+      if (mimeType && !ALLOWED_IMAGE_TYPES.has(mimeType)) {
+        rejectionMessage = 'Only JPEG, PNG, WEBP, or GIF images are allowed.'
+        continue
+      }
+      accepted.push({
+        uri: candidate.uri,
+        fileName: candidate.fileName ?? candidate.file?.name ?? null,
+        mimeType,
+        fileSize,
+        file: candidate.file,
+      })
+    }
+    setImageError(rejectionMessage)
+    if (accepted.length > 0) {
+      setPendingImages((current) => [...current, ...accepted])
+    }
+  }
+
   async function handlePickImages() {
     if (atImageLimit || submitting) return
-    setError(null)
+    setImageError(null)
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync()
     if (!permission.granted) {
-      setError('Photo library permission is required to add images.')
+      setImageError('Photo library permission is required to add images.')
       return
     }
     const remaining = MAX_IMAGES - imageCount
@@ -54,29 +101,36 @@ function ProjectForm({ initial, submitLabel, onSubmit, onCancel }: Props) {
       quality: 0.85,
     })
     if (result.canceled) return
-
-    const accepted: PendingProjectImage[] = []
-    let rejectionMessage: string | null = null
-    for (const asset of result.assets) {
-      if (accepted.length >= remaining) break
-      if (asset.fileSize != null && asset.fileSize > MAX_IMAGE_BYTES) {
-        rejectionMessage = 'Images must be 5 MB or smaller.'
-        continue
-      }
-      if (asset.mimeType && !ALLOWED_IMAGE_TYPES.has(asset.mimeType)) {
-        rejectionMessage = 'Only JPEG, PNG, WEBP, or GIF images are allowed.'
-        continue
-      }
-      accepted.push({
+    addPendingImages(
+      result.assets.map((asset) => ({
         uri: asset.uri,
         fileName: asset.fileName ?? null,
         mimeType: asset.mimeType ?? null,
         fileSize: asset.fileSize ?? null,
         file: asset.file,
-      })
+      })),
+    )
+  }
+
+  function handleDroppedFiles(files: File[]) {
+    if (submitting || files.length === 0) return
+    if (atImageLimit) {
+      setImageError(`A project can have at most ${MAX_IMAGES} images.`)
+      return
     }
-    if (rejectionMessage) setError(rejectionMessage)
-    if (accepted.length > 0) setPendingImages((current) => [...current, ...accepted])
+    setImageError(null)
+    addPendingImages(
+      files.map((file) => ({
+        uri:
+          typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function'
+            ? URL.createObjectURL(file)
+            : '',
+        fileName: file.name || null,
+        mimeType: file.type || null,
+        fileSize: file.size,
+        file,
+      })),
+    )
   }
 
   function removeExistingImage(imageId: string) {
@@ -179,54 +233,70 @@ function ProjectForm({ initial, submitLabel, onSubmit, onCancel }: Props) {
           Images ({imageCount}/{MAX_IMAGES})
         </Text>
         <Text style={styles.imageHint}>
-          Up to 3 images, JPEG/PNG/WEBP/GIF, max 5 MB each.
+          Up to 3 images, JPEG/PNG/WEBP/GIF, max 5 MB each. On web, you can drop files
+          anywhere while this form is open.
         </Text>
-        {(visibleExistingImages.length > 0 || pendingImages.length > 0) && (
-          <View style={styles.imageGrid}>
-            {visibleExistingImages.map((image) => (
-              <View key={image.id} style={styles.imagePreviewWrap}>
-                <Image
-                  source={{ uri: image.url }}
-                  style={styles.imagePreview}
-                  accessibilityLabel="Project image"
-                />
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Remove image"
-                  onPress={() => removeExistingImage(image.id)}
-                  style={styles.imageRemove}
-                  hitSlop={6}
-                >
-                  <Text style={styles.imageRemoveText}>×</Text>
-                </Pressable>
-              </View>
-            ))}
-            {pendingImages.map((image, index) => (
-              <View key={`${image.uri}-${index}`} style={styles.imagePreviewWrap}>
-                <Image
-                  source={{ uri: image.uri }}
-                  style={styles.imagePreview}
-                  accessibilityLabel="New project image"
-                />
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Remove image"
-                  onPress={() => removePendingImage(index)}
-                  style={styles.imageRemove}
-                  hitSlop={6}
-                >
-                  <Text style={styles.imageRemoveText}>×</Text>
-                </Pressable>
-              </View>
-            ))}
-          </View>
-        )}
-        <Button
-          label={atImageLimit ? 'Image limit reached' : 'Add images'}
-          variant="secondary"
-          onPress={() => void handlePickImages()}
+        <ImageDropZone
           disabled={atImageLimit || submitting}
-        />
+          onFiles={handleDroppedFiles}
+          onError={setImageError}
+        >
+          {(visibleExistingImages.length > 0 || pendingImages.length > 0) && (
+            <View style={styles.imageGrid}>
+              {visibleExistingImages.map((image) => (
+                <View key={image.id} style={styles.imagePreviewWrap}>
+                  <Image
+                    source={{ uri: image.url }}
+                    style={styles.imagePreview}
+                    accessibilityLabel="Project image"
+                  />
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Remove image"
+                    onPress={() => removeExistingImage(image.id)}
+                    style={styles.imageRemove}
+                    hitSlop={6}
+                  >
+                    <Text style={styles.imageRemoveText}>×</Text>
+                  </Pressable>
+                </View>
+              ))}
+              {pendingImages.map((image, index) => (
+                <View key={`${image.uri}-${index}`} style={styles.imagePreviewWrap}>
+                  <Image
+                    source={{ uri: image.uri }}
+                    style={styles.imagePreview}
+                    accessibilityLabel="New project image"
+                  />
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Remove image"
+                    onPress={() => removePendingImage(index)}
+                    style={styles.imageRemove}
+                    hitSlop={6}
+                  >
+                    <Text style={styles.imageRemoveText}>×</Text>
+                  </Pressable>
+                </View>
+              ))}
+            </View>
+          )}
+          <Text style={styles.dropZoneText}>
+            {atImageLimit
+              ? `${MAX_IMAGES} images selected`
+              : Platform.OS === 'web'
+                ? 'Drag and drop images here'
+                : 'Add images from your library'}
+          </Text>
+          <Button
+            label={atImageLimit ? 'Image limit reached' : 'Add images'}
+            variant="secondary"
+            onPress={() => void handlePickImages()}
+            disabled={atImageLimit || submitting}
+            style={styles.addImagesButton}
+          />
+        </ImageDropZone>
+        {imageError && <Text style={styles.imageError}>⚠ {imageError}</Text>}
       </View>
 
       <View style={styles.field}>
@@ -275,6 +345,14 @@ const styles = StyleSheet.create({
   imageHint: {
     fontSize: 12,
     color: colors.muted,
+  },
+  dropZoneText: {
+    color: colors.muted,
+    fontSize: 13,
+    textAlign: 'center',
+  },
+  addImagesButton: {
+    alignSelf: 'center',
   },
   imageGrid: {
     flexDirection: 'row',
@@ -325,6 +403,11 @@ const styles = StyleSheet.create({
   error: {
     color: colors.danger,
     fontSize: 14.4,
+  },
+  imageError: {
+    color: colors.danger,
+    fontSize: 13,
+    fontWeight: '600',
   },
   actions: {
     flexDirection: 'row',

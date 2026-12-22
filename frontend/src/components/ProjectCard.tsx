@@ -32,62 +32,8 @@ function ProjectCard({
   const ownerInitial = ownerName.trim().charAt(0).toUpperCase() || '?'
   const hasActions = Boolean(onEdit || onDelete)
 
-  return (
-    <Pressable
-      disabled={!onPress}
-      accessibilityRole={onPress ? 'button' : undefined}
-      accessibilityLabel={onPress ? `View details for ${project.title}` : undefined}
-      onPress={onPress}
-      style={({ pressed }) => [styles.card, pressed && onPress && styles.cardPressed]}
-    >
-      {showOwner && (
-        <View style={styles.ownerRow}>
-          {owner.avatarUrl ? (
-            <Image
-              source={{ uri: owner.avatarUrl }}
-              style={styles.ownerAvatar}
-              accessibilityLabel={`${ownerName} avatar`}
-            />
-          ) : (
-            <View style={styles.ownerAvatarPlaceholder}>
-              <Text style={styles.ownerAvatarInitial}>{ownerInitial}</Text>
-            </View>
-          )}
-          <View style={styles.ownerText}>
-            <Text style={styles.ownerName} numberOfLines={1}>
-              {ownerName}
-            </Text>
-            <Pressable
-              accessibilityRole="link"
-              onPress={(event) => {
-                event.stopPropagation()
-                openLink(owner.profileUrl)
-              }}
-              hitSlop={8}
-            >
-              <Text style={styles.ownerLogin}>@{owner.githubLogin}</Text>
-            </Pressable>
-          </View>
-        </View>
-      )}
-
-      <View style={styles.cardHead}>
-        <Text style={styles.title}>{project.title}</Text>
-        {hasActions && (
-          <View style={styles.actions}>
-            {onEdit && <Button label="Edit" variant="ghost" onPress={onEdit} disabled={deleting} />}
-            {onDelete && (
-              <Button
-                label={deleting ? 'Deleting…' : 'Delete'}
-                variant="ghostDanger"
-                onPress={onDelete}
-                disabled={deleting}
-              />
-            )}
-          </View>
-        )}
-      </View>
-
+  const body = (
+    <>
       <Text style={styles.description}>{project.description}</Text>
 
       {project.images.length > 0 && (
@@ -118,20 +64,86 @@ function ProjectCard({
           </View>
         ))}
       </View>
+    </>
+  )
+
+  return (
+    <View style={styles.card}>
+      {showOwner && (
+        <View style={styles.ownerRow}>
+          {owner.avatarUrl ? (
+            <Image
+              source={{ uri: owner.avatarUrl }}
+              style={styles.ownerAvatar}
+              accessibilityLabel={`${ownerName} avatar`}
+            />
+          ) : (
+            <View style={styles.ownerAvatarPlaceholder}>
+              <Text style={styles.ownerAvatarInitial}>{ownerInitial}</Text>
+            </View>
+          )}
+          <View style={styles.ownerText}>
+            <Text style={styles.ownerName} numberOfLines={1}>
+              {ownerName}
+            </Text>
+            <Pressable
+              accessibilityRole="link"
+              onPress={() => openLink(owner.profileUrl)}
+              hitSlop={8}
+            >
+              <Text style={styles.ownerLogin}>@{owner.githubLogin}</Text>
+            </Pressable>
+          </View>
+        </View>
+      )}
+
+      <View style={styles.cardHead}>
+        {onPress ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`View details for ${project.title}`}
+            onPress={onPress}
+            style={({ pressed }) => [styles.titleButton, pressed && styles.pressed]}
+          >
+            <Text style={styles.title}>{project.title}</Text>
+          </Pressable>
+        ) : (
+          <Text style={styles.title}>{project.title}</Text>
+        )}
+        {hasActions && (
+          <View style={styles.actions}>
+            {onEdit && <Button label="Edit" variant="ghost" onPress={onEdit} disabled={deleting} />}
+            {onDelete && (
+              <Button
+                label={deleting ? 'Deleting…' : 'Delete'}
+                variant="ghostDanger"
+                onPress={onDelete}
+                disabled={deleting}
+              />
+            )}
+          </View>
+        )}
+      </View>
+
+      {onPress ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`View details for ${project.title}`}
+          onPress={onPress}
+          style={({ pressed }) => [styles.contentButton, pressed && styles.pressed]}
+        >
+          {body}
+        </Pressable>
+      ) : (
+        body
+      )}
 
       <View style={styles.links}>
-        <Pressable
-          accessibilityRole="link"
-          onPress={(event) => {
-            event.stopPropagation()
-            openLink(githubUrl)
-          }}
-          hitSlop={8}
-        >
+        <Pressable accessibilityRole="link" onPress={() => openLink(githubUrl)} hitSlop={8}>
           <Text style={styles.link}>GitHub repository ↗</Text>
         </Pressable>
       </View>
-    </Pressable>
+    </View>
   )
 }
 
@@ -145,8 +157,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: 22,
     gap: 12,
   },
-  cardPressed: {
-    opacity: 0.92,
+  titleButton: {
+    flex: 1,
+    alignItems: 'flex-start',
+    backgroundColor: 'transparent',
+    borderWidth: 0,
+    padding: 0,
+  },
+  contentButton: {
+    gap: 12,
+    backgroundColor: 'transparent',
+    borderWidth: 0,
+    padding: 0,
+  },
+  pressed: {
+    opacity: 0.9,
   },
   ownerRow: {
     flexDirection: 'row',
@@ -190,10 +215,11 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   title: {
-    flex: 1,
+    flexShrink: 1,
     fontSize: 17.6,
     fontWeight: '600',
     color: colors.text,
+    textAlign: 'left',
   },
   actions: {
     flexDirection: 'row',
