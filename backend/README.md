@@ -8,7 +8,7 @@ Spring Boot (Java 21, Maven) modular monolith.
 - `user` – accounts, profiles, contribution stats, premium status
 - `project` – project submission, tags, search, feed
 - `community` – on-platform activity tracking
-- `integration` – GitHub and Instagram integrations
+- `integration` – GitHub integrations
 - `config` – shared configuration
 
 ## Running locally

@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -32,8 +33,10 @@ public class ProjectController {
 	}
 
 	@GetMapping
-	public List<ProjectResponse> list() {
-		return projects.findAll();
+	public ProjectFeedResponse list(@RequestParam(defaultValue = "") String q,
+			@RequestParam(required = false) List<String> tags, @RequestParam(defaultValue = "0") int page,
+			@RequestParam(defaultValue = "20") int size) {
+		return projects.search(q, tags, page, size);
 	}
 
 	@GetMapping("/{id}")

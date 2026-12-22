@@ -7,7 +7,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
-public record ProjectResponse(UUID id, String title, String description, String githubUrl, String instagramUrl,
+public record ProjectResponse(UUID id, String title, String description, String githubUrl,
 		List<TagResponse> tags, Owner owner, Instant createdAt, Instant updatedAt) {
 
 	public record Owner(UUID id, String githubLogin, String displayName, String avatarUrl, String profileUrl) {
@@ -26,8 +26,8 @@ public record ProjectResponse(UUID id, String title, String description, String 
 			.map(TagResponse::from)
 			.toList();
 		return new ProjectResponse(project.getId(), project.getTitle(), project.getDescription(),
-				project.getGithubUrl(), project.getInstagramUrl(), tagResponses, Owner.from(project.getOwner()),
-				project.getCreatedAt(), project.getUpdatedAt());
+				project.getGithubUrl(), tagResponses, Owner.from(project.getOwner()), project.getCreatedAt(),
+				project.getUpdatedAt());
 	}
 
 }

@@ -71,7 +71,7 @@ The app runs at http://localhost:8081. It calls the backend at http://localhost:
 - `src/App.tsx` — landing page and signed-in dashboard.
 - `src/api.ts` — API client, backend base URL, and GitHub sign-in URL. This is the single place to adjust when moving to a different host or native auth.
 - `src/theme.ts` — shared colors and layout constants.
-- `src/components/` — `Button`, `ProjectCard`, `ProjectForm`, `TagPicker` (all React Native components).
+- `src/components/` — `Button`, `ExploreFeed`, `ProjectCard`, `ProjectForm`, `TagPicker` (all React Native components). `ExploreFeed` is the public project feed with debounced search, tag filtering, and pagination.
 - `src/types.ts` — shared API types.
 - `app.json` — Expo app configuration (name, icons, web settings).
 - `env.d.ts` — typing for `EXPO_PUBLIC_*` environment variables.

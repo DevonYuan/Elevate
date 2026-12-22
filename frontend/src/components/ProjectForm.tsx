@@ -16,7 +16,6 @@ function ProjectForm({ initial, submitLabel, onSubmit, onCancel }: Props) {
   const [title, setTitle] = useState(initial?.title ?? '')
   const [description, setDescription] = useState(initial?.description ?? '')
   const [githubUrl, setGithubUrl] = useState(initial?.githubUrl ?? '')
-  const [instagramUrl, setInstagramUrl] = useState(initial?.instagramUrl ?? '')
   const [selectedTags, setSelectedTags] = useState<Tag[]>(initial?.tags ?? [])
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
@@ -28,8 +27,8 @@ function ProjectForm({ initial, submitLabel, onSubmit, onCancel }: Props) {
       setError('Title and description are required.')
       return
     }
-    if (!githubUrl.trim() && !instagramUrl.trim()) {
-      setError('Add at least a GitHub repository link or an Instagram post link.')
+    if (!githubUrl.trim()) {
+      setError('A GitHub repository URL is required.')
       return
     }
     if (selectedTags.length < 1 || selectedTags.length > 5) {
@@ -42,15 +41,13 @@ function ProjectForm({ initial, submitLabel, onSubmit, onCancel }: Props) {
       await onSubmit({
         title: title.trim(),
         description: description.trim(),
-        githubUrl: githubUrl.trim() || null,
-        instagramUrl: instagramUrl.trim() || null,
+        githubUrl: githubUrl.trim(),
         tags: selectedTags.map((tag) => tag.name),
       })
       if (!initial) {
         setTitle('')
         setDescription('')
         setGithubUrl('')
-        setInstagramUrl('')
         setSelectedTags([])
       }
     } catch (err) {
@@ -100,20 +97,6 @@ function ProjectForm({ initial, submitLabel, onSubmit, onCancel }: Props) {
           autoCapitalize="none"
           autoCorrect={false}
           placeholder="https://github.com/you/project"
-          placeholderTextColor={colors.placeholder}
-          style={styles.input}
-        />
-      </View>
-
-      <View style={styles.field}>
-        <Text style={styles.label}>Instagram post URL</Text>
-        <TextInput
-          value={instagramUrl}
-          onChangeText={setInstagramUrl}
-          keyboardType="url"
-          autoCapitalize="none"
-          autoCorrect={false}
-          placeholder="https://www.instagram.com/p/..."
           placeholderTextColor={colors.placeholder}
           style={styles.input}
         />

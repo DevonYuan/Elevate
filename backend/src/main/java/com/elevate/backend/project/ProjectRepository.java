@@ -2,18 +2,20 @@ package com.elevate.backend.project;
 
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-public interface ProjectRepository extends JpaRepository<Project, UUID> {
+public interface ProjectRepository extends JpaRepository<Project, UUID>, JpaSpecificationExecutor<Project> {
 
 	@EntityGraph(attributePaths = { "owner", "tags" })
 	Optional<Project> findWithDetailsById(UUID id);
 
 	@EntityGraph(attributePaths = { "owner", "tags" })
-	List<Project> findAllByOrderByCreatedAtDesc();
+	List<Project> findWithDetailsByIdIn(Collection<UUID> ids);
 
 	@EntityGraph(attributePaths = { "owner", "tags" })
 	List<Project> findByOwner_IdOrderByCreatedAtDesc(UUID ownerId);

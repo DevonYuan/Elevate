@@ -8,9 +8,17 @@ type Props = {
   selected: Tag[]
   onChange: (tags: Tag[]) => void
   max?: number
+  placeholder?: string
+  hint?: string
 }
 
-function TagPicker({ selected, onChange, max = 5 }: Props) {
+function TagPicker({
+  selected,
+  onChange,
+  max = 5,
+  placeholder = 'Search predefined tags (e.g. React, Python, machine learning)',
+  hint,
+}: Props) {
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<Tag[]>([])
   const [loading, setLoading] = useState(false)
@@ -88,14 +96,14 @@ function TagPicker({ selected, onChange, max = 5 }: Props) {
       <TextInput
         value={query}
         onChangeText={setQuery}
-        placeholder="Search predefined tags (e.g. React, Python, machine learning)"
+        placeholder={placeholder}
         placeholderTextColor={colors.placeholder}
         autoCapitalize="none"
         autoCorrect={false}
         style={styles.input}
       />
       <Text style={styles.hint}>
-        {selected.length}/{max} selected — pick tags from the predefined taxonomy library
+        {hint ?? `${selected.length}/${max} selected — pick tags from the predefined taxonomy library`}
       </Text>
 
       {showResults && (

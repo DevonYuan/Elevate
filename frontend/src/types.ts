@@ -29,8 +29,7 @@ export type Project = {
   id: string
   title: string
   description: string
-  githubUrl: string | null
-  instagramUrl: string | null
+  githubUrl: string
   tags: Tag[]
   owner: ProjectOwner
   createdAt: string
@@ -41,10 +40,17 @@ export type UserProfile = User & {
   projects: Project[]
 }
 
+export type ProjectFeed = {
+  items: Project[]
+  page: number
+  size: number
+  total: number
+  hasMore: boolean
+}
+
 export type ProjectPayload = {
   title: string
   description: string
-  githubUrl: string | null
-  instagramUrl: string | null
+  githubUrl: string
   tags: string[]
 }

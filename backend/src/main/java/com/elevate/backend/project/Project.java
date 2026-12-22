@@ -38,11 +38,8 @@ public class Project {
 	@Column(nullable = false, length = 2000)
 	private String description;
 
-	@Column(name = "github_url", length = 512)
+	@Column(name = "github_url", nullable = false, length = 512)
 	private String githubUrl;
-
-	@Column(name = "instagram_url", length = 512)
-	private String instagramUrl;
 
 	@ManyToMany(fetch = FetchType.LAZY)
 	@JoinTable(name = "project_tags",
@@ -75,12 +72,10 @@ public class Project {
 		this.updatedAt = Instant.now();
 	}
 
-	public void updateDetails(String title, String description, String githubUrl, String instagramUrl,
-			Set<Tag> tags) {
+	public void updateDetails(String title, String description, String githubUrl, Set<Tag> tags) {
 		this.title = title;
 		this.description = description;
 		this.githubUrl = githubUrl;
-		this.instagramUrl = instagramUrl;
 		this.tags = new HashSet<>(tags);
 	}
 
@@ -102,10 +97,6 @@ public class Project {
 
 	public String getGithubUrl() {
 		return githubUrl;
-	}
-
-	public String getInstagramUrl() {
-		return instagramUrl;
 	}
 
 	public Set<Tag> getTags() {

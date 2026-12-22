@@ -14,6 +14,7 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
 import { StatusBar } from 'expo-status-bar'
 import { GITHUB_LOGIN_URL, createProject, deleteProject, getMe, getProfile, logout, updateProject } from './api'
 import Button from './components/Button'
+import ExploreFeed from './components/ExploreFeed'
 import ProjectCard from './components/ProjectCard'
 import ProjectForm from './components/ProjectForm'
 import { colors, layout } from './theme'
@@ -23,6 +24,8 @@ type SessionState =
   | { status: 'loading' }
   | { status: 'signed-out' }
   | { status: 'signed-in'; login: string }
+
+type MainView = 'projects' | 'explore'
 
 function openSignIn() {
   if (Platform.OS === 'web') {
@@ -55,6 +58,7 @@ function App() {
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [view, setView] = useState<MainView>('projects')
 
   useEffect(() => {
     let cancelled = false
@@ -112,6 +116,7 @@ function App() {
     setProfile(null)
     setShowForm(false)
     setEditingId(null)
+    setView('projects')
     setActionError(null)
   }
 
@@ -160,21 +165,48 @@ function App() {
             )}
 
             {session.status === 'signed-out' && (
-              <View style={styles.landing}>
-                <Text style={styles.heading}>
-                  A community of students,{'\n'}supporting one another.
-                </Text>
-                <Text style={styles.landingCopy}>
-                  Share what you build, discover what others are creating, and help student projects
-                  reach more people.
-                </Text>
-                <Button label="Sign in with GitHub" onPress={openSignIn} style={styles.landingButton} />
-              </View>
+              <>
+                <View style={styles.landing}>
+                  <Text style={styles.heading}>
+                    A community of students,{'\n'}supporting one another.
+                  </Text>
+                  <Text style={styles.landingCopy}>
+                    Share what you build, discover what others are creating, and help student projects
+                    reach more people.
+                  </Text>
+                  <Button label="Sign in with GitHub" onPress={openSignIn} style={styles.landingButton} />
+                </View>
+                <View style={styles.publicExplore}>
+                  <ExploreFeed />
+                </View>
+              </>
             )}
 
             {session.status === 'signed-in' && (
               <View style={styles.page}>
                 <View style={styles.topbar}>
+                  <View style={styles.nav}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: view === 'projects' }}
+                      onPress={() => setView('projects')}
+                      style={[styles.navItem, view === 'projects' && styles.navItemActive]}
+                    >
+                      <Text style={[styles.navLabel, view === 'projects' && styles.navLabelActive]}>
+                        Your projects
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: view === 'explore' }}
+                      onPress={() => setView('explore')}
+                      style={[styles.navItem, view === 'explore' && styles.navItemActive]}
+                    >
+                      <Text style={[styles.navLabel, view === 'explore' && styles.navLabelActive]}>
+                        Explore
+                      </Text>
+                    </Pressable>
+                  </View>
                   <View style={styles.topbarRight}>
                     {profile && (
                       <View style={styles.userChip}>
@@ -210,8 +242,9 @@ function App() {
                   </View>
                 </View>
 
-                <View style={styles.dashboard}>
-                  <View style={styles.dashboardHead}>
+                {view === 'projects' ? (
+                  <View style={styles.dashboard}>
+                    <View style={styles.dashboardHead}>
                     <View style={styles.dashboardHeadText}>
                       <Text style={styles.dashboardTitle}>Your projects</Text>
                       <Text style={styles.subtitle}>
@@ -239,7 +272,7 @@ function App() {
                         <View style={styles.emptyState}>
                           <Text style={styles.emptyText}>You haven&apos;t shared any projects yet.</Text>
                           <Text style={styles.muted}>
-                            Add your GitHub repo or Instagram post so others can discover it.
+                            Add your GitHub repo so others can discover it.
                           </Text>
                         </View>
                       )}
@@ -255,7 +288,7 @@ function App() {
                           />
                         ) : (
                           <ProjectCard
-                            key={project.id}
+                              key={project.id}
                             project={project}
                             deleting={deletingId === project.id}
                             onEdit={() => {
@@ -284,6 +317,11 @@ function App() {
                     </>
                   )}
                 </View>
+                ) : (
+                  <View style={styles.exploreView}>
+                    <ExploreFeed />
+                  </View>
+                )}
               </View>
             )}
           </View>
@@ -336,16 +374,49 @@ const styles = StyleSheet.create({
   landingButton: {
     alignSelf: 'center',
   },
+  publicExplore: {
+    marginTop: 48,
+    paddingTop: 32,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
   page: {
     paddingBottom: 64,
   },
   topbar: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'flex-end',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 12,
     paddingVertical: 16,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
+  },
+  nav: {
+    flexDirection: 'row',
+    gap: 4,
+  },
+  navItem: {
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+  },
+  navItemActive: {
+    backgroundColor: colors.subtleBackground,
+  },
+  navLabel: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: colors.muted,
+  },
+  navLabelActive: {
+    color: colors.text,
+    fontWeight: '600',
+  },
+  exploreView: {
+    paddingTop: 32,
+    paddingBottom: 64,
   },
   topbarRight: {
     flexDirection: 'row',

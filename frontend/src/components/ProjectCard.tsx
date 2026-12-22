@@ -1,13 +1,14 @@
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native'
+import { Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native'
 import Button from './Button'
 import { colors } from '../theme'
 import type { Project } from '../types'
 
 type Props = {
   project: Project
-  onEdit: () => void
-  onDelete: () => void
+  onEdit?: () => void
+  onDelete?: () => void
   deleting?: boolean
+  showOwner?: boolean
 }
 
 function openLink(url: string) {
@@ -16,23 +17,64 @@ function openLink(url: string) {
   })
 }
 
-function ProjectCard({ project, onEdit, onDelete, deleting = false }: Props) {
+function ProjectCard({
+  project,
+  onEdit,
+  onDelete,
+  deleting = false,
+  showOwner = false,
+}: Props) {
   const githubUrl = project.githubUrl
-  const instagramUrl = project.instagramUrl
+  const owner = project.owner
+  const ownerName = owner.displayName ?? owner.githubLogin
+  const ownerInitial = ownerName.trim().charAt(0).toUpperCase() || '?'
+  const hasActions = Boolean(onEdit || onDelete)
 
   return (
     <View style={styles.card}>
+      {showOwner && (
+        <View style={styles.ownerRow}>
+          {owner.avatarUrl ? (
+            <Image
+              source={{ uri: owner.avatarUrl }}
+              style={styles.ownerAvatar}
+              accessibilityLabel={`${ownerName} avatar`}
+            />
+          ) : (
+            <View style={styles.ownerAvatarPlaceholder}>
+              <Text style={styles.ownerAvatarInitial}>{ownerInitial}</Text>
+            </View>
+          )}
+          <View style={styles.ownerText}>
+            <Text style={styles.ownerName} numberOfLines={1}>
+              {ownerName}
+            </Text>
+            <Pressable
+              accessibilityRole="link"
+              onPress={() => openLink(owner.profileUrl)}
+              hitSlop={8}
+            >
+              <Text style={styles.ownerLogin}>@{owner.githubLogin}</Text>
+            </Pressable>
+          </View>
+        </View>
+      )}
+
       <View style={styles.cardHead}>
         <Text style={styles.title}>{project.title}</Text>
-        <View style={styles.actions}>
-          <Button label="Edit" variant="ghost" onPress={onEdit} disabled={deleting} />
-          <Button
-            label={deleting ? 'Deleting…' : 'Delete'}
-            variant="ghostDanger"
-            onPress={onDelete}
-            disabled={deleting}
-          />
-        </View>
+        {hasActions && (
+          <View style={styles.actions}>
+            {onEdit && <Button label="Edit" variant="ghost" onPress={onEdit} disabled={deleting} />}
+            {onDelete && (
+              <Button
+                label={deleting ? 'Deleting…' : 'Delete'}
+                variant="ghostDanger"
+                onPress={onDelete}
+                disabled={deleting}
+              />
+            )}
+          </View>
+        )}
       </View>
 
       <Text style={styles.description}>{project.description}</Text>
@@ -49,28 +91,15 @@ function ProjectCard({ project, onEdit, onDelete, deleting = false }: Props) {
         ))}
       </View>
 
-      {(githubUrl || instagramUrl) && (
-        <View style={styles.links}>
-          {githubUrl && (
-            <Pressable
-              accessibilityRole="link"
-              onPress={() => openLink(githubUrl)}
-              hitSlop={8}
-            >
-              <Text style={styles.link}>GitHub repository ↗</Text>
-            </Pressable>
-          )}
-          {instagramUrl && (
-            <Pressable
-              accessibilityRole="link"
-              onPress={() => openLink(instagramUrl)}
-              hitSlop={8}
-            >
-              <Text style={styles.link}>Instagram post ↗</Text>
-            </Pressable>
-          )}
-        </View>
-      )}
+      <View style={styles.links}>
+        <Pressable
+          accessibilityRole="link"
+          onPress={() => openLink(githubUrl)}
+          hitSlop={8}
+        >
+          <Text style={styles.link}>GitHub repository ↗</Text>
+        </Pressable>
+      </View>
     </View>
   )
 }
@@ -84,6 +113,41 @@ const styles = StyleSheet.create({
     paddingVertical: 20,
     paddingHorizontal: 22,
     gap: 12,
+  },
+  ownerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  ownerAvatar: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+  },
+  ownerAvatarPlaceholder: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: colors.chipBackground,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ownerAvatarInitial: {
+    color: colors.chipText,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  ownerText: {
+    flexShrink: 1,
+  },
+  ownerName: {
+    color: colors.text,
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  ownerLogin: {
+    color: colors.muted,
+    fontSize: 12.5,
   },
   cardHead: {
     flexDirection: 'row',

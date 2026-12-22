@@ -1,5 +1,5 @@
 import { Platform } from 'react-native'
-import type { Project, ProjectPayload, Tag, User, UserProfile } from './types'
+import type { Project, ProjectFeed, ProjectPayload, Tag, User, UserProfile } from './types'
 
 // Android emulators reach the host machine through 10.0.2.2. Everything else
 // (web, iOS simulator, local devices) defaults to localhost. Override with
@@ -61,6 +61,25 @@ export function getProfile(githubLogin: string): Promise<UserProfile> {
 export function searchTags(query: string, signal?: AbortSignal): Promise<Tag[]> {
   const params = new URLSearchParams({ q: query, limit: '20' })
   return apiFetch<Tag[]>(`/api/tags?${params.toString()}`, { signal })
+}
+
+type ProjectFeedQuery = {
+  q?: string
+  tags?: string[]
+  page?: number
+  size?: number
+}
+
+export function searchProjects(
+  { q, tags = [], page = 0, size = 10 }: ProjectFeedQuery = {},
+  signal?: AbortSignal,
+): Promise<ProjectFeed> {
+  const params = new URLSearchParams()
+  if (q?.trim()) params.set('q', q.trim())
+  for (const tag of tags) params.append('tags', tag)
+  params.set('page', String(page))
+  params.set('size', String(size))
+  return apiFetch<ProjectFeed>(`/api/projects?${params.toString()}`, { signal })
 }
 
 export function createProject(payload: ProjectPayload): Promise<Project> {

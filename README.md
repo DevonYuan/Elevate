@@ -1,5 +1,5 @@
 # What Is the App? 
-This is an online platform for computer science students and developers to share technical projects. The goal is for members to maximize the metrics that measure the success of their projects, such as views and stars on GitHub, views and likes on Instagram, etc. 
+This is an online platform for computer science students and developers to share technical projects. The goal is for members to maximize the metrics that measure the success of their projects, such as views, stars and forks on GitHub, etc. 
 
 
 # What Problem Does This Solve? 
@@ -18,7 +18,7 @@ It is against the rules to artificially exchange likes and use burner accounts /
 
 
 # Integrations 
-For the base app that is first released, we will start with GitHub and Instagram, and ideally introduce connectors for users to procure their own platform that smoothly integrates their own existing profiles. 
+For the base app that is first released, we will start with GitHub, and ideally introduce connectors for users to procure their own platform that smoothly integrates their own existing profiles. 
 
 
 # Monetization 
@@ -94,6 +94,23 @@ Users do not create their own tags; they search and select from a predefined lib
 
 To refresh the library from the upstream sources, run `python3 scripts/generate_tag_library.py` and ship the output as a new Flyway migration version.
 
+## Project Feed, Search and Tag Filtering
+
+The public project feed is served by `GET /api/projects` and works for signed-out visitors as well as signed-in users. Supported query parameters:
+
+- `q` — case-insensitive search across project title, description, owner GitHub login/display name, and tag names/labels.
+- `tags` — optional predefined tag slugs, either repeated (`tags=react&tags=docker`) or comma-separated (`tags=react,docker`). A project must have **all** supplied tags to match. Up to 5 filter tags are allowed. If `tags` is omitted (or empty), no tag filter is applied and projects are listed unfiltered.
+- `page` — zero-based page number (default `0`).
+- `size` — page size between 1 and 50 (default `20`).
+
+Responses are currently ordered newest first and have the shape:
+
+```json
+{ "items": [], "page": 0, "size": 20, "total": 0, "hasMore": false }
+```
+
+On the frontend, the Explore feed (`frontend/src/components/ExploreFeed.tsx`) provides debounced text search, tag filters backed by the predefined tag library, result counts, and "Load more" pagination. It is available to signed-out visitors below the landing hero and to signed-in users via the Explore tab.
+
 ## GitHub Integration
 
 - Allow users to authenticate using GitHub.
@@ -102,21 +119,14 @@ To refresh the library from the upstream sources, run `python3 scripts/generate_
 - Retrieve and cache public repository information, including star counts.
 - GitHub supports checking an authorized user's current star status through `GET /user/starred/{owner}/{repo}`, with appropriate read permissions. This cannot establish whether the star originated from this app or whether it is genuine. Any individual verification feature should be evaluated against GitHub's policies and must not be used to incentivize artificial engagement or reciprocal starring.
 
-## Instagram Integration
-
-- Initially allow users to attach links to Instagram posts about projects.
-- The official API does not offer a general-purpose way to verify whether a particular user liked another user's post.
-- Aggregate engagement statistics may be retrieved for eligible professional accounts with appropriate authorization in a later phase.
-- Do not count a link click or self-reported like as a verified external interaction.
-
 ## Development Roadmap
 
 - [x] Set up the Expo (React Native) frontend, Spring Boot backend and PostgreSQL database.
 - [x] Implement GitHub authentication and profile synchronization.
 - [x] Implement user profiles and project submission, editing and deletion.
-- [ ] Implement the project feed, search and tag filtering.
+- [x] Implement the project feed, search and tag filtering.
 - [ ] Implement on-platform activity tracking with duplicate prevention, distinguishing measured visits and clicks from external metrics.
-- [ ] Integrate GitHub repository statistics and Instagram project links.
+- [ ] Integrate GitHub repository statistics.
 - [ ] Implement basic security, testing and moderation throughout development.
 - [ ] Test the MVP with an initial community of students.
 - [ ] Determine hosting and deployment requirements.
@@ -127,4 +137,3 @@ To refresh the library from the upstream sources, run `python3 scripts/generate_
 - [GitHub Users API](https://docs.github.com/en/rest/users/users)
 - [GitHub Starring API](https://docs.github.com/en/rest/activity/starring)
 - [GitHub Acceptable Use Policies](https://docs.github.com/en/site-policy/acceptable-use-policies/github-acceptable-use-policies)
-- [Instagram API](https://developers.facebook.com/docs/instagram-platform/)
