@@ -24,6 +24,7 @@ import {
   uploadProjectImage,
 } from './api'
 import Button from './components/Button'
+import AnalyticsPanel from './components/AnalyticsPanel'
 import ExploreFeed from './components/ExploreFeed'
 import ProjectCard from './components/ProjectCard'
 import ProjectDetailModal from './components/ProjectDetailModal'
@@ -36,7 +37,7 @@ type SessionState =
   | { status: 'signed-out' }
   | { status: 'signed-in'; login: string }
 
-type MainView = 'projects' | 'explore'
+type MainView = 'projects' | 'explore' | 'analytics'
 
 function openSignIn() {
   if (Platform.OS === 'web') {
@@ -241,6 +242,16 @@ function App() {
                         Explore
                       </Text>
                     </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: view === 'analytics' }}
+                      onPress={() => setView('analytics')}
+                      style={[styles.navItem, view === 'analytics' && styles.navItemActive]}
+                    >
+                      <Text style={[styles.navLabel, view === 'analytics' && styles.navLabelActive]}>
+                        Analytics
+                      </Text>
+                    </Pressable>
                   </View>
                   <View style={styles.topbarRight}>
                     {profile && (
@@ -369,9 +380,13 @@ function App() {
                     </>
                   )}
                 </View>
-                ) : (
+                ) : view === 'explore' ? (
                   <View style={styles.exploreView}>
                     <ExploreFeed onSelectProject={setSelectedProject} />
+                  </View>
+                ) : (
+                  <View style={styles.exploreView}>
+                    <AnalyticsPanel />
                   </View>
                 )}
               </View>
@@ -382,7 +397,7 @@ function App() {
       <ProjectDetailModal
         project={selectedProject}
         onClose={closeProjectModal}
-        canRefreshGitHubStats={session.status === 'signed-in'}
+        signedIn={session.status === 'signed-in'}
       />
     </SafeAreaProvider>
   )

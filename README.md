@@ -170,10 +170,44 @@ Projects show **external** GitHub metrics (stars and forks) alongside the on-pla
 - **API:**
   - Project responses include `githubStats: { repository, stars, forks, fetchedAt }` (or `null`).
   - `POST /api/projects/{id}/github/refresh` (authenticated) bypasses the cache TTL for one project and returns the updated project.
-- **Rate limits:** Unauthenticated GitHub API requests are limited to 60 per hour per IP. Optionally set `GITHUB_API_TOKEN` in `backend/.env` to raise the limit to 5000 per hour. Other optional settings: `GITHUB_STATS_TTL` (ISO-8601 duration, default `PT10M`), `GITHUB_API_BASE_URL` (default `https://api.github.com`), `GITHUB_CONNECT_TIMEOUT`/`GITHUB_READ_TIMEOUT` (defaults `PT2S`/`PT3S`).
-- **Frontend:** Project cards show `N stars · M forks · External (GitHub)` below the measured activity line. The detail modal shows the same and, for signed-in members, a **Refresh** action that forces a refresh. Opening the modal also re-fetches the project detail so newer stats appear.
+  - `GET /api/projects/{id}/github/star-status` (authenticated) reports whether the signed-in member has starred the repository: `{ "starred": true | false | null }`. It calls `GET /user/starred/{owner}/{repo}` with the member's OAuth access token (204 = starred, 404 = not starred); `null` means the status could not be determined (no token available, API error, or insufficient permissions).
+- **Rate limits:** Unauthenticated GitHub API requests are limited to 60 per hour per IP. Optionally set `GITHUB_API_TOKEN` in `backend/.env` to raise the limit to 5000 per hour. Other optional settings: `GITHUB_STATS_TTL` (ISO-8601 duration, default `PT10M`), `GITHUB_API_BASE_URL` (default `https://api.github.com`), `GITHUB_CONNECT_TIMEOUT`/`GITHUB_READ_TIMEOUT` (defaults `PT2S`/`PT3S`). Star-status lookups are rate-limited per member (`GITHUB_STAR_STATUS_RATE_LIMIT_PER_MINUTE`, default 30 per minute).
+- **Frontend:** Project cards show `N stars · M forks · External (GitHub)` below the measured activity line. The detail modal shows the same and, for signed-in members, a **Refresh** action that forces a refresh and a `★ Starred by you` / `☆ Not starred by you` indicator from the star-status endpoint. Opening the modal also re-fetches the project detail so newer stats appear.
 
-GitHub stars are external metrics: they are shown for context and are not mixed into on-platform support totals (`supportGiven`/`supportReceived`). Checking a signed-in user's own star status via `GET /user/starred/{owner}/{repo}` is not implemented; any such feature must respect GitHub's policies and must not be used to incentivize artificial engagement.
+GitHub stars are external metrics: they are shown for context and are not mixed into on-platform support totals (`supportGiven`/`supportReceived`). The star-status indicator is read-only and informational; it must not be used to incentivize artificial engagement or reciprocal starring (see GitHub's Acceptable Use Policies).
+
+## Personal Analytics
+
+Signed-in members get a personal analytics view (`GET /api/me/analytics?days=14`, authenticated) summarising their own projects:
+
+- **Totals (all time per project):** support given and received, visits, GitHub clicks, GitHub stars and forks (external stats are `null` when unavailable).
+- **Daily series:** visits and GitHub clicks per UTC day for the requested window (`days` between 1 and 90, default 14; values outside the range are clamped), including zero-activity days.
+- **Per-project breakdown:** visits, GitHub clicks and cached GitHub stars/forks for each of the member's projects.
+
+In the frontend, the signed-in dashboard has an **Analytics** tab (`frontend/src/components/AnalyticsPanel.tsx`) with 7/14/30-day range buttons, summary tiles, a simple bar chart of daily visits vs GitHub clicks (drawn with React Native views, no chart dependency) and a per-project list. All on-platform numbers are deduplicated by the activity tracking rules above; external GitHub stats come from the repository cache.
+
+## Security, Moderation and Testing
+
+- **Authentication and ownership:** every mutating endpoint (project create/update/delete, image upload/delete, GitHub stats refresh, personal analytics) and the viewer-specific star-status lookup require a signed-in session; project mutations and image management are owner-only (403 otherwise). Public read endpoints remain anonymous. Covered by `ProjectSecurityTests` (MockMvc).
+- **Rate limiting:** a lightweight in-memory fixed-window limiter protects public and GitHub-quota-consuming endpoints:
+  - `POST /api/projects/{id}/activity` — 60 requests per minute per client IP (`ACTIVITY_RATE_LIMIT_PER_MINUTE`, `0` disables).
+  - `POST /api/projects/{id}/github/refresh` — 30 refreshes per hour per member (`GITHUB_REFRESH_RATE_LIMIT_PER_HOUR`, `0` disables).
+  - `GET /api/projects/{id}/github/star-status` — 30 lookups per minute per member (`GITHUB_STAR_STATUS_RATE_LIMIT_PER_MINUTE`, `0` disables).
+  - Excess requests receive `429 Too Many Requests`. The limiter is per backend instance; a shared store (for example Redis) would be needed if the backend is scaled horizontally.
+- **Content moderation:** `ProjectContentModeration` rejects project titles/descriptions that contain blocked abusive terms (including attempts to hide them with zero-width characters), repeated-character spam (12+ identical characters in a row), control characters, or more than 3 links. Rejected submissions return `400` with a descriptive message.
+- **Data protection:** Supabase Storage is accessed only with the server-side key; the database denies `anon`/`authenticated` roles on application tables via RLS and revoked grants; anonymous activity is stored only as a salted HMAC of IP + user agent.
+- **Testing:** backend JUnit tests (`./mvnw test`, Testcontainers PostgreSQL) cover services, the GitHub HTTP client, caching, activity deduplication, analytics aggregation, rate limiting, moderation, and MockMvc security/controller behaviour. The frontend is checked with `npm run typecheck`, `npm run lint` and `npm run build`.
+
+## Hosting and Deployment Requirements
+
+- **Backend:** a Java 21+ runtime running the Spring Boot jar (`./mvnw package`) on a host with outbound HTTPS access to GitHub (`api.github.com`, `github.com`) and Supabase (database + Storage). A single instance is sufficient initially (the rate limiter is in-memory); use HTTPS in production.
+- **Database:** PostgreSQL 17 on Supabase; Flyway migrations apply automatically on startup. Keep backups/PITR enabled and use the Supabase session pooler host on IPv4-only networks.
+- **Storage:** public Supabase Storage bucket `project-images` (5 MB limit, JPEG/PNG/WEBP/GIF). The service role key stays only in backend secrets.
+- **Frontend:** static Expo web export (`cd frontend && npm run build` → `frontend/dist`) served by a static host/CDN, with `EXPO_PUBLIC_API_URL` set at build time to the deployed backend URL.
+- **Backend environment:** `SUPABASE_*` database settings, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_REDIRECT_URI`, `GITHUB_APP_HOMEPAGE_URL`, `FRONTEND_URL`, `ACTIVITY_HASH_SALT`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_STORAGE_BUCKET`, and optionally `GITHUB_API_TOKEN` (recommended in production to raise the GitHub API limit from 60/h to 5000/h) and `GITHUB_STATS_TTL`.
+- **OAuth and CORS:** register the production callback URL (`https://<api-host>/login/oauth2/code/github-app`) and homepage URL (`https://<web-host>/`) in the GitHub App settings, and set `FRONTEND_URL` to the web origin so CORS and post-sign-in redirects match. Prefer serving the web app and API on the same site (e.g. subdomains) so the session cookie works with `SameSite=Lax`.
+- **Health checks and logs:** expose `/actuator/health` for liveness/readiness probes and collect backend logs (including GitHub rate-limit warnings).
+- **Mobile later:** the same Expo codebase can target iOS/Android; cookie-based sign-in and `EXPO_PUBLIC_API_URL` are the main pieces to adapt.
 
 ## Development Roadmap
 
@@ -184,10 +218,12 @@ GitHub stars are external metrics: they are shown for context and are not mixed 
 - [x] Add project image storage (up to 3 images per project via Supabase Storage).
 - [x] Implement on-platform activity tracking with duplicate prevention, distinguishing measured visits and clicks from external metrics.
 - [x] Integrate GitHub repository statistics.
-- [ ] Implement basic security, testing and moderation throughout development.
+- [x] Add a personal analytics dashboard (daily activity, per-project totals and external GitHub stats).
+- [x] Implement basic security, testing and moderation throughout development.
 - [ ] Test the MVP with an initial community of students.
-- [ ] Determine hosting and deployment requirements.
-- [ ] Implement premium subscriptions and additional integrations in a later phase.
+- [x] Determine hosting and deployment requirements.
+- [x] Add an additional GitHub integration (star status for signed-in viewers).
+- [ ] Implement premium subscriptions in a later phase.
 
 ## API References
 

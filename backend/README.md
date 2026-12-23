@@ -44,7 +44,9 @@ Sign-in uses the GitHub App's OAuth flow. In the GitHub App settings, set the ca
 - `DELETE /api/projects/{id}` – delete a project and its stored images (owner only)
 - `POST /api/projects/{id}/images` – upload an image as multipart field `image` (owner only; max 3 per project, 5 MB each, JPEG/PNG/WEBP/GIF)
 - `DELETE /api/projects/{id}/images/{imageId}` – delete an image (owner only)
-- `POST /api/projects/{id}/github/refresh` – force-refresh cached GitHub stats and return the updated project (authenticated)
+- `POST /api/projects/{id}/github/refresh` – force-refresh cached GitHub stats and return the updated project (authenticated; rate-limited per member)
+- `GET /api/projects/{id}/github/star-status` – whether the signed-in member has starred the project's GitHub repo (authenticated; `{"starred": true|false|null}`; rate-limited per member)
+- `GET /api/me/analytics?days=14` – personal analytics for the signed-in member (authenticated; `days` 1–90, default 14)
 - `GET /api/users/{githubLogin}` – public profile with projects (public)
 - `GET /api/tags?q=&facet=&limit=` – search predefined tags (public; `limit` max 50)
 
@@ -58,14 +60,25 @@ On-platform activity is measured separately from external metrics such as GitHub
 
 Duplicate prevention: at most one visit and one GitHub click per viewer, project and UTC day. Signed-in viewers are identified by account; anonymous viewers by a salted HMAC hash of IP + user agent (`ACTIVITY_HASH_SALT` in `.env`; a local default is used when unset). Owners' own activity is not recorded. Activity rows are stored in `project_activity` (migration `V9`) and deleted with their project.
 
+## Personal analytics
+
+`GET /api/me/analytics?days=14` (authenticated) returns the signed-in member's analytics: `supportGiven`, `supportReceived`, all-time totals (`totalVisits`, `totalGithubClicks`, `totalStars`, `totalForks`), a `daily` series of `{ date, visits, githubClicks }` for the requested UTC-day window (1–90 days, default 14, clamped), and a `projects` breakdown with visits, GitHub clicks and cached GitHub stats (`stars`/`forks` are `null` when unavailable).
+
+## Security, rate limits and moderation
+
+- Rate limiting uses an in-memory fixed-window `RateLimiter`: `app.rate-limit.activity-per-minute` (default 60, per client IP, `0` disables) for `POST /api/projects/{id}/activity`, `app.rate-limit.github-refresh-per-hour` (default 30, per member, `0` disables) for `POST /api/projects/{id}/github/refresh`, and `app.rate-limit.github-star-status-per-minute` (default 30, per member, `0` disables) for `GET /api/projects/{id}/github/star-status`. Exceeding a limit returns `429 Too Many Requests`.
+- `ProjectContentModeration` rejects project titles/descriptions with blocked abusive terms (zero-width characters are stripped first), 12+ repeated identical characters, control characters, or more than 3 links (`400 Bad Request`).
+- All mutating endpoints require authentication and direct ownership checks; see `ProjectSecurityTests`, `ProjectActivityRateLimitTests`, `ProjectModerationTests`, and `MemberAnalyticsServiceTests`.
+
 ## GitHub repository statistics
 
 Public repository stats (stars and forks) are fetched from `GET https://api.github.com/repos/{owner}/{repo}` and cached in `github_repository_cache` (migration `V10`), keyed by lower-cased `owner/repo`.
 
 - Project responses include `githubStats: { repository, stars, forks, fetchedAt }` (`null` when unavailable).
 - `POST /api/projects/{id}/github/refresh` (authenticated) bypasses the cache TTL for one project and returns the updated project.
+- `GET /api/projects/{id}/github/star-status` (authenticated) checks whether the signed-in member has starred the repository via `GET /user/starred/{owner}/{repo}` using their OAuth access token (`true` = 204, `false` = 404, `null` = unavailable/error). Informational only; not used for support metrics.
 - Cached rows are refreshed after `GITHUB_STATS_TTL` (default `PT10M`) using ETag conditional requests; refreshes run concurrently on virtual threads. GitHub failures fall back to stale cached values, and a 404 is cached as unavailable until the TTL expires.
-- Optional `.env` settings: `GITHUB_API_TOKEN` (raises the GitHub rate limit from 60/h to 5000/h), `GITHUB_STATS_TTL`, `GITHUB_API_BASE_URL` (default `https://api.github.com`), `GITHUB_CONNECT_TIMEOUT` (`PT2S`), `GITHUB_READ_TIMEOUT` (`PT3S`).
+- Optional `.env` settings: `GITHUB_API_TOKEN` (raises the GitHub rate limit from 60/h to 5000/h), `GITHUB_STATS_TTL`, `GITHUB_API_BASE_URL` (default `https://api.github.com`), `GITHUB_CONNECT_TIMEOUT` (`PT2S`), `GITHUB_READ_TIMEOUT` (`PT3S`), `GITHUB_STAR_STATUS_RATE_LIMIT_PER_MINUTE` (default 30, `0` disables).
 
 ## Project image storage
 

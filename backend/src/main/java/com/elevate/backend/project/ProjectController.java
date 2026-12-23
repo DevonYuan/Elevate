@@ -1,8 +1,14 @@
 package com.elevate.backend.project;
 
 import com.elevate.backend.auth.CurrentUserProvider;
+import com.elevate.backend.auth.GitHubAccessTokenProvider;
+import com.elevate.backend.config.RateLimiter;
+import com.elevate.backend.integration.GitHubStarService;
+import com.elevate.backend.integration.GitHubStarStatusResponse;
 import com.elevate.backend.user.User;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.Authentication;
@@ -17,7 +23,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 
@@ -29,9 +37,27 @@ public class ProjectController {
 
 	private final CurrentUserProvider currentUser;
 
-	public ProjectController(ProjectService projects, CurrentUserProvider currentUser) {
+	private final RateLimiter rateLimiter;
+
+	private final GitHubStarService githubStars;
+
+	private final GitHubAccessTokenProvider accessTokens;
+
+	private final int refreshRequestsPerHour;
+
+	private final int starStatusRequestsPerMinute;
+
+	public ProjectController(ProjectService projects, CurrentUserProvider currentUser, RateLimiter rateLimiter,
+			GitHubStarService githubStars, GitHubAccessTokenProvider accessTokens,
+			@Value("${app.rate-limit.github-refresh-per-hour:30}") int refreshRequestsPerHour,
+			@Value("${app.rate-limit.github-star-status-per-minute:30}") int starStatusRequestsPerMinute) {
 		this.projects = projects;
 		this.currentUser = currentUser;
+		this.rateLimiter = rateLimiter;
+		this.githubStars = githubStars;
+		this.accessTokens = accessTokens;
+		this.refreshRequestsPerHour = refreshRequestsPerHour;
+		this.starStatusRequestsPerMinute = starStatusRequestsPerMinute;
 	}
 
 	@GetMapping
@@ -83,8 +109,31 @@ public class ProjectController {
 	}
 
 	@PostMapping("/{id}/github/refresh")
-	public ProjectResponse refreshGitHubStats(@PathVariable UUID id) {
+	public ProjectResponse refreshGitHubStats(@PathVariable UUID id, Authentication authentication) {
+		if (!rateLimiter.tryAcquire("github-refresh:" + authentication.getName(), refreshRequestsPerHour,
+				Duration.ofHours(1))) {
+			throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+					"Too many GitHub stats refresh requests. Please try again later.");
+		}
 		return projects.refreshGitHubStats(id);
+	}
+
+	/**
+	 * Whether the signed-in member has starred this project's GitHub repository.
+	 * Uses the member's OAuth access token; purely informational and not part of
+	 * support metrics.
+	 */
+	@GetMapping("/{id}/github/star-status")
+	public GitHubStarStatusResponse starStatus(@PathVariable UUID id, Authentication authentication,
+			HttpServletRequest httpRequest) {
+		User user = currentUser.require(authentication);
+		if (!rateLimiter.tryAcquire("star-status:" + user.getId(), starStatusRequestsPerMinute,
+				Duration.ofMinutes(1))) {
+			throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+					"Too many star status requests. Please try again later.");
+		}
+		String githubUrl = projects.githubUrlFor(id);
+		return githubStars.starStatus(githubUrl, accessTokens.accessToken(authentication, httpRequest));
 	}
 
 }

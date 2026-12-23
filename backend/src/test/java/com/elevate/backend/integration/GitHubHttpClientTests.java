@@ -8,6 +8,7 @@ import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -134,5 +135,57 @@ class GitHubHttpClientTests {
 
 		assertThat(result.status()).isEqualTo(GitHubClient.FetchStatus.ERROR);
 	}
+	@Test
+	void fetchesStarStatusForSignedInUser() throws Exception {
+		AtomicReference<String> authorization = new AtomicReference<>();
+		AtomicReference<String> accept = new AtomicReference<>();
+		AtomicReference<String> userAgent = new AtomicReference<>();
+		AtomicInteger requests = new AtomicInteger();
+
+		HttpServer server = startServer();
+		server.createContext("/user/starred/octo/", exchange -> {
+			requests.incrementAndGet();
+			authorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
+			accept.set(exchange.getRequestHeaders().getFirst("Accept"));
+			userAgent.set(exchange.getRequestHeaders().getFirst("User-Agent"));
+			String path = exchange.getRequestURI().getPath();
+			if (path.endsWith("/starred-repo")) {
+				exchange.sendResponseHeaders(204, -1);
+			}
+			else if (path.endsWith("/unstarred-repo")) {
+				exchange.sendResponseHeaders(404, -1);
+			}
+			else {
+				exchange.sendResponseHeaders(403, -1);
+			}
+			exchange.close();
+		});
+		try {
+			GitHubHttpClient client = new GitHubHttpClient(baseUrl(server), "server-token", Duration.ofSeconds(2),
+					Duration.ofSeconds(2));
+
+			assertThat(client.fetchStarStatus(new GitHubRepositoryRef("octo", "starred-repo"), "user-token"))
+				.isEqualTo(GitHubClient.StarStatus.STARRED);
+			assertThat(authorization.get()).isEqualTo("Bearer user-token");
+			assertThat(accept.get()).contains("application/vnd.github+json");
+			assertThat(userAgent.get()).isEqualTo("elevate-backend");
+
+			assertThat(client.fetchStarStatus(new GitHubRepositoryRef("octo", "unstarred-repo"), "user-token"))
+				.isEqualTo(GitHubClient.StarStatus.NOT_STARRED);
+			assertThat(client.fetchStarStatus(new GitHubRepositoryRef("octo", "limited-repo"), "user-token"))
+				.isEqualTo(GitHubClient.StarStatus.UNKNOWN);
+
+			int before = requests.get();
+			assertThat(client.fetchStarStatus(new GitHubRepositoryRef("octo", "starred-repo"), null))
+				.isEqualTo(GitHubClient.StarStatus.UNKNOWN);
+			assertThat(client.fetchStarStatus(new GitHubRepositoryRef("octo", "starred-repo"), "  "))
+				.isEqualTo(GitHubClient.StarStatus.UNKNOWN);
+			assertThat(requests.get()).isEqualTo(before);
+		}
+		finally {
+			server.stop(0);
+		}
+	}
+
 
 }

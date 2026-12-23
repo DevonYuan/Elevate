@@ -13,14 +13,19 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { BlurView } from 'expo-blur'
 import { activityLabels, githubStatsLabels } from '../activity'
-import { getProject, recordProjectActivity, refreshProjectGitHubStats } from '../api'
+import {
+  getProject,
+  getProjectStarStatus,
+  recordProjectActivity,
+  refreshProjectGitHubStats,
+} from '../api'
 import { colors } from '../theme'
 import type { Project } from '../types'
 
 type Props = {
   project: Project | null
   onClose: () => void
-  canRefreshGitHubStats?: boolean
+  signedIn?: boolean
 }
 
 function openLink(url: string) {
@@ -39,11 +44,17 @@ type DetailRefreshError = {
   message: string
 }
 
-function ProjectDetailModal({ project, onClose, canRefreshGitHubStats = false }: Props) {
+type StarStatusState = {
+  projectId: string
+  starred: boolean | null
+}
+
+function ProjectDetailModal({ project, onClose, signedIn = false }: Props) {
   const projectId = project?.id ?? null
   const [refreshed, setRefreshed] = useState<DetailRefresh | null>(null)
   const [refreshingStats, setRefreshingStats] = useState(false)
   const [statsError, setStatsError] = useState<DetailRefreshError | null>(null)
+  const [starStatus, setStarStatus] = useState<StarStatusState | null>(null)
 
   useEffect(() => {
     if (projectId) void recordProjectActivity(projectId, 'VISIT')
@@ -75,12 +86,30 @@ function ProjectDetailModal({ project, onClose, canRefreshGitHubStats = false }:
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [project, onClose])
 
+  // Signed-in viewers see whether they have starred the repository. This is an
+  // informational indicator only and is not part of support metrics.
+  useEffect(() => {
+    if (!signedIn || !project) return
+    let cancelled = false
+    getProjectStarStatus(project.id)
+      .then((result) => {
+        if (!cancelled) setStarStatus({ projectId: project.id, starred: result.starred })
+      })
+      .catch(() => {
+        // The star indicator is optional; hide it if the lookup fails.
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [signedIn, project])
+
   const active = project && refreshed?.projectId === project.id ? refreshed.project : project
   const ownerName = active ? (active.owner.displayName ?? active.owner.githubLogin) : ''
   const ownerInitial = ownerName.trim().charAt(0).toUpperCase() || '?'
   const activity = active ? activityLabels(active.activity) : null
   const githubStats = active ? githubStatsLabels(active.githubStats) : null
   const visibleStatsError = active && statsError?.projectId === active.id ? statsError.message : null
+  const viewerStarred = active && starStatus?.projectId === active.id ? starStatus.starred : null
 
   async function handleRefreshGitHubStats() {
     if (!active || refreshingStats) return
@@ -202,7 +231,7 @@ function ProjectDetailModal({ project, onClose, canRefreshGitHubStats = false }:
                         ? `${githubStats.summary} · External (GitHub)`
                         : 'GitHub stats unavailable · External (GitHub)'}
                     </Text>
-                    {canRefreshGitHubStats && (
+                    {signedIn && (
                       <Pressable
                         accessibilityRole="button"
                         accessibilityLabel="Refresh GitHub stats"
@@ -230,6 +259,11 @@ function ProjectDetailModal({ project, onClose, canRefreshGitHubStats = false }:
                   >
                     <Text style={styles.link}>GitHub repository ↗</Text>
                   </Pressable>
+                  {signedIn && viewerStarred !== null && (
+                    <Text style={styles.starStatus}>
+                      {viewerStarred ? '★ Starred by you' : '☆ Not starred by you'}
+                    </Text>
+                  )}
                 </View>
               </ScrollView>
             </View>
@@ -410,6 +444,10 @@ const styles = StyleSheet.create({
     color: colors.danger,
     fontSize: 12.5,
     fontWeight: '600',
+  },
+  starStatus: {
+    color: colors.muted,
+    fontSize: 13.5,
   },
 })
 

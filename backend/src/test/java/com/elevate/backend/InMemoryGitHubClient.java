@@ -22,9 +22,15 @@ public class InMemoryGitHubClient implements GitHubClient {
 
 	private final Map<String, String> lastEtags = new ConcurrentHashMap<>();
 
+	private final Map<String, StarStatus> starStatuses = new ConcurrentHashMap<>();
+
+	private final Map<String, String> starStatusAccessTokens = new ConcurrentHashMap<>();
+
 	private final List<String> requestedRepositories = new CopyOnWriteArrayList<>();
 
 	private final AtomicInteger calls = new AtomicInteger();
+
+	private final AtomicInteger starStatusCalls = new AtomicInteger();
 
 	public void put(String repositoryFullName, FetchResult result) {
 		putSequence(repositoryFullName, result);
@@ -38,15 +44,30 @@ public class InMemoryGitHubClient implements GitHubClient {
 		responses.put(key(repositoryFullName), new ArrayDeque<>(List.of(results)));
 	}
 
+	public void putStarStatus(String repositoryFullName, StarStatus status) {
+		starStatuses.put(key(repositoryFullName), status);
+	}
+
 	public void clear() {
 		responses.clear();
 		lastEtags.clear();
+		starStatuses.clear();
+		starStatusAccessTokens.clear();
 		requestedRepositories.clear();
 		calls.set(0);
+		starStatusCalls.set(0);
 	}
 
 	public int calls() {
 		return calls.get();
+	}
+
+	public int starStatusCalls() {
+		return starStatusCalls.get();
+	}
+
+	public String lastStarStatusAccessToken(String repositoryFullName) {
+		return starStatusAccessTokens.get(key(repositoryFullName));
 	}
 
 	public String lastEtag(String repositoryFullName) {
@@ -71,6 +92,14 @@ public class InMemoryGitHubClient implements GitHubClient {
 		synchronized (queue) {
 			return queue.size() > 1 ? queue.poll() : queue.peek();
 		}
+	}
+
+	@Override
+	public StarStatus fetchStarStatus(GitHubRepositoryRef reference, String accessToken) {
+		starStatusCalls.incrementAndGet();
+		String key = reference.cacheKey();
+		starStatusAccessTokens.put(key, accessToken == null ? "" : accessToken);
+		return starStatuses.getOrDefault(key, StarStatus.UNKNOWN);
 	}
 
 	private static String key(String repositoryFullName) {

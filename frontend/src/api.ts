@@ -1,5 +1,7 @@
 import { Platform } from 'react-native'
 import type {
+  GitHubStarStatus,
+  MemberAnalytics,
   PendingProjectImage,
   Project,
   ProjectFeed,
@@ -104,6 +106,14 @@ export function getProject(id: string): Promise<Project> {
 
 export function refreshProjectGitHubStats(id: string): Promise<Project> {
   return apiFetch<Project>(`/api/projects/${id}/github/refresh`, { method: 'POST' })
+}
+
+export function getProjectStarStatus(id: string): Promise<GitHubStarStatus> {
+  return apiFetch<GitHubStarStatus>(`/api/projects/${id}/github/star-status`)
+}
+
+export function getMyAnalytics(days = 14): Promise<MemberAnalytics> {
+  return apiFetch<MemberAnalytics>(`/api/me/analytics?days=${days}`)
 }
 
 export function updateProject(id: string, payload: ProjectPayload): Promise<Project> {

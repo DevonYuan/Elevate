@@ -95,6 +95,41 @@ public class GitHubHttpClient implements GitHubClient {
 		}
 	}
 
+	@Override
+	public StarStatus fetchStarStatus(GitHubRepositoryRef reference, String accessToken) {
+		if (accessToken == null || accessToken.isBlank()) {
+			return StarStatus.UNKNOWN;
+		}
+		try {
+			return restClient.get()
+				.uri(builder -> builder.path("/user/starred/{owner}/{repo}")
+					.build(reference.owner(), reference.repo()))
+				.headers(headers -> {
+					headers.setAccept(List.of(GITHUB_JSON));
+					headers.set("X-GitHub-Api-Version", API_VERSION);
+					headers.set("User-Agent", USER_AGENT);
+					headers.setBearerAuth(accessToken.trim());
+				})
+				.exchange((request, response) -> {
+					int status = response.getStatusCode().value();
+					if (status == 204 || status == 200) {
+						return StarStatus.STARRED;
+					}
+					if (status == 404) {
+						return StarStatus.NOT_STARRED;
+					}
+					if (status == 403 || status == 429 || status >= 500) {
+						log.warn("GitHub star status request returned {} for {}", status, reference.fullName());
+					}
+					return StarStatus.UNKNOWN;
+				});
+		}
+		catch (RuntimeException ex) {
+			log.warn("Unable to fetch GitHub star status for {}: {}", reference.fullName(), ex.getMessage());
+			return StarStatus.UNKNOWN;
+		}
+	}
+
 	private static Long toLong(Object value) {
 		return value instanceof Number number ? number.longValue() : null;
 	}

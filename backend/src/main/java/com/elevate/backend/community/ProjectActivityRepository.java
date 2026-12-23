@@ -4,6 +4,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.Collection;
@@ -17,6 +18,7 @@ public interface ProjectActivityRepository extends JpaRepository<ProjectActivity
 	 * The unique constraint on {@code dedupe_key} makes duplicate prevention atomic
 	 * even under concurrent requests.
 	 */
+	@Transactional
 	@Modifying
 	@Query(value = """
 			INSERT INTO project_activity (id, project_id, actor_user_id, activity_type, dedupe_key, occurred_at)
@@ -34,6 +36,15 @@ public interface ProjectActivityRepository extends JpaRepository<ProjectActivity
 			GROUP BY a.project.id, a.type
 			""")
 	List<ProjectActivityCount> countByProjectIds(@Param("projectIds") Collection<UUID> projectIds);
+
+	@Query("""
+			SELECT new com.elevate.backend.community.ProjectActivityEvent(a.occurredAt, a.type)
+			FROM ProjectActivity a
+			WHERE a.project.owner.id = :ownerId
+			  AND a.occurredAt >= :since
+			""")
+	List<ProjectActivityEvent> findEventsForOwnerSince(@Param("ownerId") UUID ownerId,
+			@Param("since") Instant since);
 
 	@Query("SELECT COUNT(a) FROM ProjectActivity a WHERE a.actor.id = :userId")
 	long countGivenByUser(@Param("userId") UUID userId);

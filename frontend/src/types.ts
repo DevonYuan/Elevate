@@ -44,6 +44,10 @@ export type GitHubRepositoryStats = {
   fetchedAt: string
 }
 
+export type GitHubStarStatus = {
+  starred: boolean | null
+}
+
 export type Project = {
   id: string
   title: string
@@ -62,6 +66,35 @@ export type UserProfile = User & {
   projects: Project[]
   supportGiven: number
   supportReceived: number
+}
+
+export type DailyActivity = {
+  date: string
+  visits: number
+  githubClicks: number
+}
+
+export type ProjectAnalytics = {
+  id: string
+  title: string
+  githubUrl: string
+  visits: number
+  githubClicks: number
+  stars: number | null
+  forks: number | null
+}
+
+export type MemberAnalytics = {
+  userId: string
+  supportGiven: number
+  supportReceived: number
+  totalVisits: number
+  totalGithubClicks: number
+  totalStars: number
+  totalForks: number
+  days: number
+  daily: DailyActivity[]
+  projects: ProjectAnalytics[]
 }
 
 export type ProjectFeed = {

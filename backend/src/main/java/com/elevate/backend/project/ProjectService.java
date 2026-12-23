@@ -73,13 +73,17 @@ public class ProjectService {
 
 	private final GitHubStatsService githubStats;
 
+	private final ProjectContentModeration moderation;
+
 	public ProjectService(ProjectRepository projects, TagRepository tags, StorageService storage,
-			ProjectActivityService activity, GitHubStatsService githubStats) {
+			ProjectActivityService activity, GitHubStatsService githubStats,
+			ProjectContentModeration moderation) {
 		this.projects = projects;
 		this.tags = tags;
 		this.storage = storage;
 		this.activity = activity;
 		this.githubStats = githubStats;
+		this.moderation = moderation;
 	}
 
 	@Transactional
@@ -90,10 +94,12 @@ public class ProjectService {
 		}
 		String githubUrl = validateGithubUrl(request.githubUrl());
 		Set<Tag> projectTags = resolveTags(request.tags());
+		String title = normalizeText(request.title());
+		String description = normalizeText(request.description());
+		moderation.validate(title, description);
 
 		Project project = new Project(owner);
-		project.updateDetails(normalizeText(request.title()), normalizeText(request.description()), githubUrl,
-				projectTags);
+		project.updateDetails(title, description, githubUrl, projectTags);
 		return toResponse(projects.saveAndFlush(project));
 	}
 
@@ -102,9 +108,11 @@ public class ProjectService {
 		Project project = requireOwnedProject(owner, projectId);
 		String githubUrl = validateGithubUrl(request.githubUrl());
 		Set<Tag> projectTags = resolveTags(request.tags());
+		String title = normalizeText(request.title());
+		String description = normalizeText(request.description());
+		moderation.validate(title, description);
 
-		project.updateDetails(normalizeText(request.title()), normalizeText(request.description()), githubUrl,
-				projectTags);
+		project.updateDetails(title, description, githubUrl, projectTags);
 		return toResponse(projects.saveAndFlush(project));
 	}
 
@@ -153,6 +161,13 @@ public class ProjectService {
 		Project project = projects.findWithDetailsById(projectId)
 			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Project not found"));
 		return toResponse(project);
+	}
+
+	@Transactional(readOnly = true)
+	public String githubUrlFor(UUID projectId) {
+		return projects.findById(projectId)
+			.map(Project::getGithubUrl)
+			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Project not found"));
 	}
 
 	@Transactional(readOnly = true)

@@ -53,6 +53,13 @@ app:
     stats-ttl: ${GITHUB_STATS_TTL:PT10M}
     connect-timeout: ${GITHUB_CONNECT_TIMEOUT:PT2S}
     read-timeout: ${GITHUB_READ_TIMEOUT:PT3S}
+  rate-limit:
+    # Per-IP activity events (VISIT / GITHUB_CLICK) allowed per minute. 0 disables limiting.
+    activity-per-minute: ${ACTIVITY_RATE_LIMIT_PER_MINUTE:60}
+    # GitHub stats force-refreshes allowed per member per hour. 0 disables limiting.
+    github-refresh-per-hour: ${GITHUB_REFRESH_RATE_LIMIT_PER_HOUR:30}
+    # GitHub star-status lookups allowed per member per minute. 0 disables limiting.
+    github-star-status-per-minute: ${GITHUB_STAR_STATUS_RATE_LIMIT_PER_MINUTE:30}
 
 server:
   port: ${SERVER_PORT:8080}
