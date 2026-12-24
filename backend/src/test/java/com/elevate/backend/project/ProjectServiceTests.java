@@ -1,7 +1,9 @@
 package com.elevate.backend.project;
 
+import com.elevate.backend.InMemoryGitHubClient;
 import com.elevate.backend.InMemoryStorageService;
 import com.elevate.backend.TestcontainersConfiguration;
+import com.elevate.backend.integration.GitHubClient;
 import com.elevate.backend.user.User;
 import com.elevate.backend.user.UserRepository;
 import com.elevate.backend.user.UserService;
@@ -40,6 +42,9 @@ class ProjectServiceTests {
 
 	@Autowired
 	private InMemoryStorageService storage;
+
+	@Autowired
+	private InMemoryGitHubClient gitHubClient;
 
 	@Test
 	void createWithPredefinedTagsDeduplicatesAndReturnsProject() {
@@ -128,6 +133,17 @@ class ProjectServiceTests {
 			.isInstanceOf(ResponseStatusException.class)
 			.hasFieldOrPropertyWithValue("statusCode", HttpStatus.BAD_REQUEST);
 
+		for (String invalidRepoLink : List.of("https://github.com/builder-five/bad/issues",
+				"https://github.com/builder-five/bad/tree/main",
+				"https://github.com/builder-five/bad/extra",
+				"https://github.com/builder-five/bad?tab=readme-ov-file",
+				"https://github.com/builder-five/bad#readme")) {
+			assertThatThrownBy(() -> projectService.create(owner,
+					new ProjectRequest("Bad", "Description", invalidRepoLink, List.of("java"))))
+				.isInstanceOf(ResponseStatusException.class)
+				.hasFieldOrPropertyWithValue("statusCode", HttpStatus.BAD_REQUEST);
+		}
+
 		assertThatThrownBy(() -> projectService.create(owner,
 				new ProjectRequest("Bad", "Description", null, List.of("java"))))
 			.isInstanceOf(ResponseStatusException.class)
@@ -143,6 +159,35 @@ class ProjectServiceTests {
 						List.of("not-a-real-tag-xyz"))))
 			.isInstanceOf(ResponseStatusException.class)
 			.hasFieldOrPropertyWithValue("statusCode", HttpStatus.BAD_REQUEST);
+	}
+
+	@Test
+	void verifiesRepositoryExistsAndNormalizesUrl() {
+		User canonicalOwner = userService.syncGitHubProfile(900020L, "canonical-owner", "Canonical Owner",
+				"https://github.com/canonical-owner", null);
+		ProjectResponse canonical = projectService.create(canonicalOwner,
+				new ProjectRequest("Canonical", "Description",
+						"https://www.github.com/Canonical-Owner/Demo-Repo.git/", List.of("react")));
+		assertThat(canonical.githubUrl()).isEqualTo("https://github.com/Canonical-Owner/Demo-Repo");
+
+		gitHubClient.putRepositoryAvailability("missing-owner/not-a-repo",
+				GitHubClient.RepositoryAvailability.NOT_FOUND);
+		User missingOwner = userService.syncGitHubProfile(900021L, "missing-repo-owner", "Missing Repo Owner",
+				"https://github.com/missing-repo-owner", null);
+		assertThatThrownBy(() -> projectService.create(missingOwner,
+				new ProjectRequest("Missing", "Description", "https://github.com/missing-owner/not-a-repo",
+						List.of("react"))))
+			.isInstanceOf(ResponseStatusException.class)
+			.hasFieldOrPropertyWithValue("statusCode", HttpStatus.BAD_REQUEST);
+
+		gitHubClient.putRepositoryAvailability("unknown-owner/temp-repo",
+				GitHubClient.RepositoryAvailability.UNKNOWN);
+		User unknownOwner = userService.syncGitHubProfile(900022L, "unknown-repo-owner", "Unknown Repo Owner",
+				"https://github.com/unknown-repo-owner", null);
+		ProjectResponse allowed = projectService.create(unknownOwner,
+				new ProjectRequest("Unknown", "Description", "https://github.com/unknown-owner/temp-repo",
+						List.of("react")));
+		assertThat(allowed.githubUrl()).isEqualTo("https://github.com/unknown-owner/temp-repo");
 	}
 
 	@Test

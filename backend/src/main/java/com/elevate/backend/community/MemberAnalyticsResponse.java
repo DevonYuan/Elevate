@@ -10,14 +10,14 @@ import java.util.UUID;
  * the requested window.
  */
 public record MemberAnalyticsResponse(UUID userId, long supportGiven, long supportReceived, long totalVisits,
-		long totalGithubClicks, long totalStars, long totalForks, int days, List<DailyActivity> daily,
-		List<ProjectAnalytics> projects) {
+		long totalGithubClicks, long totalStars, long totalForks, long totalWatchers, int days,
+		List<DailyActivity> daily, List<ProjectAnalytics> projects) {
 
 	public record DailyActivity(String date, long visits, long githubClicks) {
 	}
 
 	public record ProjectAnalytics(UUID id, String title, String githubUrl, long visits, long githubClicks,
-			Long stars, Long forks) {
+			Long stars, Long forks, Long watchers) {
 	}
 
 }

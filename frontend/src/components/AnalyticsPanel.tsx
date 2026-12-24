@@ -120,6 +120,7 @@ function AnalyticsPanel({ initialDays = DEFAULT_DAYS }: Props) {
         { label: 'GitHub clicks (all time)', value: data.totalGithubClicks },
         { label: 'GitHub stars', value: data.totalStars },
         { label: 'GitHub forks', value: data.totalForks },
+        { label: 'GitHub watchers', value: data.totalWatchers },
       ]
     : []
 
@@ -128,8 +129,9 @@ function AnalyticsPanel({ initialDays = DEFAULT_DAYS }: Props) {
       <View style={styles.header}>
         <Text style={styles.heading}>Your analytics</Text>
         <Text style={styles.subtitle}>
-          On-platform activity measured by Elevate (deduplicated visits and GitHub link clicks) and
-          external GitHub repository stats for your projects.
+          Support counts verified GitHub stars and watches given through Elevate. On-platform
+          activity (deduplicated visits and GitHub link clicks) and external GitHub repository
+          stats are shown separately.
         </Text>
       </View>
 
@@ -186,9 +188,11 @@ function AnalyticsPanel({ initialDays = DEFAULT_DAYS }: Props) {
                     {project.githubClicks} GitHub {project.githubClicks === 1 ? 'click' : 'clicks'}
                   </Text>
                   <Text style={styles.projectMetric}>
-                    {project.stars !== null && project.forks !== null
+                    {project.stars !== null && project.forks !== null && project.watchers !== null
                       ? `${project.stars} ${project.stars === 1 ? 'star' : 'stars'} · ${project.forks} ${
                           project.forks === 1 ? 'fork' : 'forks'
+                        } · ${project.watchers} ${
+                          project.watchers === 1 ? 'watcher' : 'watchers'
                         } on GitHub`
                       : 'GitHub stats unavailable'}
                   </Text>

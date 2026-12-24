@@ -46,15 +46,4 @@ public interface ProjectActivityRepository extends JpaRepository<ProjectActivity
 	List<ProjectActivityEvent> findEventsForOwnerSince(@Param("ownerId") UUID ownerId,
 			@Param("since") Instant since);
 
-	@Query("SELECT COUNT(a) FROM ProjectActivity a WHERE a.actor.id = :userId")
-	long countGivenByUser(@Param("userId") UUID userId);
-
-	@Query("""
-			SELECT COUNT(a) FROM ProjectActivity a
-			WHERE a.project.owner.id = :userId
-			  AND a.actor IS NOT NULL
-			  AND a.actor.id <> a.project.owner.id
-			""")
-	long countReceivedByUser(@Param("userId") UUID userId);
-
 }

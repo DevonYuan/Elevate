@@ -41,11 +41,21 @@ export type GitHubRepositoryStats = {
   repository: string
   stars: number
   forks: number
+  watchers: number
   fetchedAt: string
 }
 
 export type GitHubStarStatus = {
   starred: boolean | null
+}
+
+export type GitHubWatchStatus = {
+  watching: boolean | null
+}
+
+export type GitHubSupportStatus = {
+  starred: boolean | null
+  watching: boolean | null
 }
 
 export type Project = {
@@ -82,6 +92,7 @@ export type ProjectAnalytics = {
   githubClicks: number
   stars: number | null
   forks: number | null
+  watchers: number | null
 }
 
 export type MemberAnalytics = {
@@ -92,6 +103,7 @@ export type MemberAnalytics = {
   totalGithubClicks: number
   totalStars: number
   totalForks: number
+  totalWatchers: number
   days: number
   daily: DailyActivity[]
   projects: ProjectAnalytics[]

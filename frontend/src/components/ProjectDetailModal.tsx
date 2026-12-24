@@ -14,11 +14,15 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { BlurView } from 'expo-blur'
 import { activityLabels, githubStatsLabels } from '../activity'
 import {
+  ApiError,
   getProject,
-  getProjectStarStatus,
+  getProjectSupportStatus,
   recordProjectActivity,
   refreshProjectGitHubStats,
+  setProjectStarred,
+  setProjectWatching,
 } from '../api'
+import Button from './Button'
 import { colors } from '../theme'
 import type { Project } from '../types'
 
@@ -44,9 +48,34 @@ type DetailRefreshError = {
   message: string
 }
 
-type StarStatusState = {
+type SupportStatusState = {
   projectId: string
   starred: boolean | null
+  watching: boolean | null
+}
+
+type SupportAction = 'star' | 'watch'
+
+type SupportActionError = {
+  projectId: string
+  message: string
+}
+
+function supportErrorMessage(err: ApiError, action: SupportAction): string {
+  switch (err.status) {
+    case 401:
+      return 'GitHub authorization is unavailable. Please sign in again.'
+    case 403:
+      return action === 'star'
+        ? 'GitHub did not allow the star update. Sign out and back in to re-authorize Elevate with the requested GitHub permissions.'
+        : 'GitHub did not allow the watch update. Sign out and back in to re-authorize Elevate with the requested GitHub permissions.'
+    case 404:
+      return 'This GitHub repository could not be found or your GitHub authorization does not have access to it.'
+    case 429:
+      return 'Too many support updates. Please try again in a minute.'
+    default:
+      return err.message
+  }
 }
 
 function ProjectDetailModal({ project, onClose, signedIn = false }: Props) {
@@ -54,7 +83,9 @@ function ProjectDetailModal({ project, onClose, signedIn = false }: Props) {
   const [refreshed, setRefreshed] = useState<DetailRefresh | null>(null)
   const [refreshingStats, setRefreshingStats] = useState(false)
   const [statsError, setStatsError] = useState<DetailRefreshError | null>(null)
-  const [starStatus, setStarStatus] = useState<StarStatusState | null>(null)
+  const [supportStatus, setSupportStatus] = useState<SupportStatusState | null>(null)
+  const [supportPending, setSupportPending] = useState<SupportAction | null>(null)
+  const [supportError, setSupportError] = useState<SupportActionError | null>(null)
 
   useEffect(() => {
     if (projectId) void recordProjectActivity(projectId, 'VISIT')
@@ -86,17 +117,23 @@ function ProjectDetailModal({ project, onClose, signedIn = false }: Props) {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [project, onClose])
 
-  // Signed-in viewers see whether they have starred the repository. This is an
-  // informational indicator only and is not part of support metrics.
+  // Signed-in viewers see whether they have starred/watched the repository. The
+  // backend also reconciles existing in-app support with this GitHub status.
   useEffect(() => {
     if (!signedIn || !project) return
     let cancelled = false
-    getProjectStarStatus(project.id)
+    getProjectSupportStatus(project.id)
       .then((result) => {
-        if (!cancelled) setStarStatus({ projectId: project.id, starred: result.starred })
+        if (!cancelled) {
+          setSupportStatus({
+            projectId: project.id,
+            starred: result.starred,
+            watching: result.watching,
+          })
+        }
       })
       .catch(() => {
-        // The star indicator is optional; hide it if the lookup fails.
+        // Support status is optional; hide it if the lookup fails.
       })
     return () => {
       cancelled = true
@@ -109,7 +146,95 @@ function ProjectDetailModal({ project, onClose, signedIn = false }: Props) {
   const activity = active ? activityLabels(active.activity) : null
   const githubStats = active ? githubStatsLabels(active.githubStats) : null
   const visibleStatsError = active && statsError?.projectId === active.id ? statsError.message : null
-  const viewerStarred = active && starStatus?.projectId === active.id ? starStatus.starred : null
+  const visibleSupportError =
+    active && supportError?.projectId === active.id ? supportError.message : null
+  const viewerStarred = active && supportStatus?.projectId === active.id ? supportStatus.starred : null
+  const viewerWatching =
+    active && supportStatus?.projectId === active.id ? supportStatus.watching : null
+
+  function applySupportError(projectIdValue: string, err: unknown, action: SupportAction, fallback: string) {
+    setSupportError({
+      projectId: projectIdValue,
+      message:
+        err instanceof ApiError
+          ? supportErrorMessage(err, action)
+          : err instanceof Error
+            ? err.message
+            : fallback,
+    })
+  }
+
+  async function handleToggleStar() {
+    if (!active || supportPending) return
+    const previousStarred = viewerStarred
+    const nextStarred = previousStarred !== true
+    setSupportPending('star')
+    setSupportError(null)
+    try {
+      const result = await setProjectStarred(active.id, nextStarred)
+      if (result.starred === null) {
+        throw new Error('GitHub did not confirm the star update. Please try again.')
+      }
+      setSupportStatus({
+        projectId: active.id,
+        starred: result.starred,
+        watching: viewerWatching,
+      })
+      if (previousStarred !== null && result.starred !== previousStarred && active.githubStats) {
+        const delta = result.starred ? 1 : -1
+        setRefreshed({
+          projectId: active.id,
+          project: {
+            ...active,
+            githubStats: {
+              ...active.githubStats,
+              stars: Math.max(0, active.githubStats.stars + delta),
+            },
+          },
+        })
+      }
+    } catch (err) {
+      applySupportError(active.id, err, 'star', 'Unable to update your star.')
+    } finally {
+      setSupportPending(null)
+    }
+  }
+
+  async function handleToggleWatch() {
+    if (!active || supportPending) return
+    const previousWatching = viewerWatching
+    const nextWatching = previousWatching !== true
+    setSupportPending('watch')
+    setSupportError(null)
+    try {
+      const result = await setProjectWatching(active.id, nextWatching)
+      if (result.watching === null) {
+        throw new Error('GitHub did not confirm the watch update. Please try again.')
+      }
+      setSupportStatus({
+        projectId: active.id,
+        starred: viewerStarred,
+        watching: result.watching,
+      })
+      if (previousWatching !== null && result.watching !== previousWatching && active.githubStats) {
+        const delta = result.watching ? 1 : -1
+        setRefreshed({
+          projectId: active.id,
+          project: {
+            ...active,
+            githubStats: {
+              ...active.githubStats,
+              watchers: Math.max(0, active.githubStats.watchers + delta),
+            },
+          },
+        })
+      }
+    } catch (err) {
+      applySupportError(active.id, err, 'watch', 'Unable to update your watch.')
+    } finally {
+      setSupportPending(null)
+    }
+  }
 
   async function handleRefreshGitHubStats() {
     if (!active || refreshingStats) return
@@ -248,22 +373,48 @@ function ProjectDetailModal({ project, onClose, signedIn = false }: Props) {
                   {visibleStatsError && <Text style={styles.statsError}>{visibleStatsError}</Text>}
                 </View>
 
-                <View style={styles.links}>
-                  <Pressable
-                    accessibilityRole="link"
-                    onPress={() => {
-                      void recordProjectActivity(active.id, 'GITHUB_CLICK')
-                      openLink(active.githubUrl)
-                    }}
-                    hitSlop={8}
-                  >
-                    <Text style={styles.link}>GitHub repository ↗</Text>
-                  </Pressable>
-                  {signedIn && viewerStarred !== null && (
-                    <Text style={styles.starStatus}>
-                      {viewerStarred ? '★ Starred by you' : '☆ Not starred by you'}
-                    </Text>
-                  )}
+                <View style={styles.linksBlock}>
+                  <View style={styles.links}>
+                    <Pressable
+                      accessibilityRole="link"
+                      onPress={() => {
+                        void recordProjectActivity(active.id, 'GITHUB_CLICK')
+                        openLink(active.githubUrl)
+                      }}
+                      hitSlop={8}
+                    >
+                      <Text style={styles.link}>GitHub repository ↗</Text>
+                    </Pressable>
+                    {signedIn && (
+                      <>
+                        <Button
+                          label={
+                            supportPending === 'star'
+                              ? 'Updating star…'
+                              : viewerStarred
+                                ? '★ Starred — click to unstar'
+                                : '★ Star on GitHub'
+                          }
+                          variant={viewerStarred ? 'secondary' : 'primary'}
+                          onPress={() => void handleToggleStar()}
+                          disabled={supportPending !== null}
+                        />
+                        <Button
+                          label={
+                            supportPending === 'watch'
+                              ? 'Updating watch…'
+                              : viewerWatching
+                                ? 'Watching — click to unwatch'
+                                : 'Watch on GitHub'
+                          }
+                          variant="secondary"
+                          onPress={() => void handleToggleWatch()}
+                          disabled={supportPending !== null}
+                        />
+                      </>
+                    )}
+                  </View>
+                  {visibleSupportError && <Text style={styles.statsError}>{visibleSupportError}</Text>}
                 </View>
               </ScrollView>
             </View>
@@ -408,9 +559,13 @@ const styles = StyleSheet.create({
     color: colors.chipText,
     fontSize: 13,
   },
+  linksBlock: {
+    gap: 8,
+  },
   links: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    alignItems: 'center',
     gap: 16,
     paddingTop: 4,
   },
@@ -444,10 +599,6 @@ const styles = StyleSheet.create({
     color: colors.danger,
     fontSize: 12.5,
     fontWeight: '600',
-  },
-  starStatus: {
-    color: colors.muted,
-    fontSize: 13.5,
   },
 })
 

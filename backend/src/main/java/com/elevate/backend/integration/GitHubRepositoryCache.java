@@ -21,6 +21,9 @@ public class GitHubRepositoryCache {
 	@Column
 	private Integer forks;
 
+	@Column
+	private Integer watchers;
+
 	@Column(length = 255)
 	private String etag;
 
@@ -30,18 +33,20 @@ public class GitHubRepositoryCache {
 	protected GitHubRepositoryCache() {
 	}
 
-	public GitHubRepositoryCache(String repositoryFullName, Integer stars, Integer forks, String etag,
-			Instant fetchedAt) {
+	public GitHubRepositoryCache(String repositoryFullName, Integer stars, Integer forks, Integer watchers,
+			String etag, Instant fetchedAt) {
 		this.repositoryFullName = repositoryFullName;
 		this.stars = stars;
 		this.forks = forks;
+		this.watchers = watchers;
 		this.etag = etag;
 		this.fetchedAt = fetchedAt;
 	}
 
-	public void replace(Integer stars, Integer forks, String etag, Instant fetchedAt) {
+	public void replace(Integer stars, Integer forks, Integer watchers, String etag, Instant fetchedAt) {
 		this.stars = stars;
 		this.forks = forks;
+		this.watchers = watchers;
 		this.etag = etag;
 		this.fetchedAt = fetchedAt;
 	}
@@ -60,6 +65,10 @@ public class GitHubRepositoryCache {
 
 	public Integer getForks() {
 		return forks;
+	}
+
+	public Integer getWatchers() {
+		return watchers;
 	}
 
 	public String getEtag() {

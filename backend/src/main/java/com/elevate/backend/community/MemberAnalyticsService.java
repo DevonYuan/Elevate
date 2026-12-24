@@ -30,14 +30,14 @@ public class MemberAnalyticsService {
 
 	private final ProjectActivityRepository activities;
 
-	private final ProjectActivityService activityService;
+	private final ProjectSupportService supportService;
 
 	private final ProjectService projects;
 
-	public MemberAnalyticsService(ProjectActivityRepository activities, ProjectActivityService activityService,
+	public MemberAnalyticsService(ProjectActivityRepository activities, ProjectSupportService supportService,
 			ProjectService projects) {
 		this.activities = activities;
-		this.activityService = activityService;
+		this.supportService = supportService;
 		this.projects = projects;
 	}
 
@@ -54,6 +54,7 @@ public class MemberAnalyticsService {
 		long totalGithubClicks = 0;
 		long totalStars = 0;
 		long totalForks = 0;
+		long totalWatchers = 0;
 		List<MemberAnalyticsResponse.ProjectAnalytics> projectAnalytics = new ArrayList<>();
 		for (ProjectResponse project : owned) {
 			long visits = project.activity() == null ? 0 : project.activity().visits();
@@ -62,14 +63,17 @@ public class MemberAnalyticsService {
 			totalGithubClicks += githubClicks;
 			Long stars = null;
 			Long forks = null;
+			Long watchers = null;
 			if (project.githubStats() != null) {
 				stars = project.githubStats().stars();
 				forks = project.githubStats().forks();
+				watchers = project.githubStats().watchers();
 				totalStars += stars;
 				totalForks += forks;
+				totalWatchers += watchers;
 			}
 			projectAnalytics.add(new MemberAnalyticsResponse.ProjectAnalytics(project.id(), project.title(),
-					project.githubUrl(), visits, githubClicks, stars, forks));
+					project.githubUrl(), visits, githubClicks, stars, forks, watchers));
 		}
 
 		Map<LocalDate, long[]> perDay = new HashMap<>();
@@ -93,9 +97,10 @@ public class MemberAnalyticsService {
 			daily.add(new MemberAnalyticsResponse.DailyActivity(day.toString(), counts[0], counts[1]));
 		}
 
-		SupportStats support = activityService.supportStatsFor(user.getId());
+		SupportStats support = supportService.supportStatsFor(user.getId());
 		return new MemberAnalyticsResponse(user.getId(), support.supportGiven(), support.supportReceived(),
-				totalVisits, totalGithubClicks, totalStars, totalForks, days, daily, projectAnalytics);
+				totalVisits, totalGithubClicks, totalStars, totalForks, totalWatchers, days, daily,
+				projectAnalytics);
 	}
 
 }

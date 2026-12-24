@@ -88,6 +88,16 @@ class ProjectSecurityTests {
 			.andExpect(status().isUnauthorized());
 		mockMvc.perform(post("/api/projects/{id}/github/refresh", project.id()))
 			.andExpect(status().isUnauthorized());
+		mockMvc.perform(put("/api/projects/{id}/github/star", project.id()))
+			.andExpect(status().isUnauthorized());
+		mockMvc.perform(delete("/api/projects/{id}/github/star", project.id()))
+			.andExpect(status().isUnauthorized());
+		mockMvc.perform(put("/api/projects/{id}/github/watch", project.id()))
+			.andExpect(status().isUnauthorized());
+		mockMvc.perform(delete("/api/projects/{id}/github/watch", project.id()))
+			.andExpect(status().isUnauthorized());
+		mockMvc.perform(get("/api/projects/{id}/github/support-status", project.id()))
+			.andExpect(status().isUnauthorized());
 		mockMvc.perform(get("/api/me/analytics")).andExpect(status().isUnauthorized());
 	}
 

@@ -22,7 +22,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
 /**
- * Retrieves and caches public GitHub repository statistics (stars and forks).
+ * Retrieves and caches public GitHub repository statistics (stars, forks and
+ * watchers).
  *
  * <p>
  * Cache rows are stored in {@code github_repository_cache} and refreshed when
@@ -77,6 +78,15 @@ public class GitHubStatsService {
 	}
 
 	/**
+	 * Verify whether a GitHub repository is publicly available. UNKNOWN is returned
+	 * when GitHub cannot be reached or is rate-limited.
+	 */
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
+	public GitHubClient.RepositoryAvailability checkRepository(GitHubRepositoryRef reference) {
+		return client.checkRepository(reference);
+	}
+
+	/**
 	 * Resolve stats for a single project's GitHub URL. Returns {@code null} when the
 	 * URL isn't a repository URL or the stats are unavailable.
 	 */
@@ -89,6 +99,22 @@ public class GitHubStatsService {
 		Map<String, GitHubRepositoryRef> refs = new LinkedHashMap<>();
 		refs.put(ref.get().cacheKey(), ref.get());
 		return resolveRefs(refs, forceRefresh).get(ref.get().cacheKey());
+	}
+
+	/**
+	 * Evict cached stats for a repository (for example after a GitHub star/watch
+	 * webhook) so the next read refreshes counts from GitHub.
+	 */
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
+	public void evictForRepository(String repositoryFullName) {
+		if (repositoryFullName == null || repositoryFullName.isBlank()) {
+			return;
+		}
+		String trimmed = repositoryFullName.trim();
+		String candidateUrl = trimmed.contains("://") ? trimmed : "https://github.com/" + trimmed;
+		GitHubRepositoryRef.parse(candidateUrl)
+			.flatMap(ref -> cache.findById(ref.cacheKey()))
+			.ifPresent(cache::delete);
 	}
 
 	private Map<String, GitHubRepositoryStats> resolveRefs(Map<String, GitHubRepositoryRef> refs,
@@ -142,14 +168,19 @@ public class GitHubStatsService {
 
 	private boolean isStale(GitHubRepositoryCache row, Instant now) {
 		Instant fetchedAt = row.getFetchedAt();
-		return fetchedAt == null || !fetchedAt.plus(ttl).isAfter(now);
+		// Legacy rows with cached values but no watchers must be refreshed; unavailable
+		// rows (stars/forks/watchers all NULL) stay cached until the TTL expires.
+		boolean missingWatchers = row.getStars() != null && row.getForks() != null
+				&& row.getWatchers() == null;
+		return fetchedAt == null || missingWatchers || !fetchedAt.plus(ttl).isAfter(now);
 	}
 
 	private GitHubRepositoryStats cachedStats(GitHubRepositoryRef ref, GitHubRepositoryCache row) {
-		if (row == null || row.getStars() == null || row.getForks() == null) {
+		if (row == null || row.getStars() == null || row.getForks() == null || row.getWatchers() == null) {
 			return null;
 		}
-		return new GitHubRepositoryStats(ref.fullName(), row.getStars(), row.getForks(), row.getFetchedAt());
+		return new GitHubRepositoryStats(ref.fullName(), row.getStars(), row.getForks(), row.getWatchers(),
+				row.getFetchedAt());
 	}
 
 	private Map<String, Outcome> fetchAll(List<GitHubRepositoryRef> refs,
@@ -182,7 +213,9 @@ public class GitHubStatsService {
 
 	private Outcome fetchAndStore(GitHubRepositoryRef ref, GitHubRepositoryCache existing, Instant now) {
 		String key = ref.cacheKey();
-		String etag = existing == null ? null : existing.getEtag();
+		// Rows created before watchers were tracked must be fetched without an
+		// ETag so GitHub returns the full payload with subscribers_count.
+		String etag = existing == null || existing.getWatchers() == null ? null : existing.getEtag();
 		GitHubClient.FetchResult fetched;
 		try {
 			fetched = client.fetchRepository(ref, etag);
@@ -195,28 +228,30 @@ public class GitHubStatsService {
 			case OK -> {
 				int stars = toCacheInt(fetched.stars());
 				int forks = toCacheInt(fetched.forks());
+				int watchers = toCacheInt(fetched.watchers());
 				GitHubRepositoryCache row = existing != null ? existing
-						: new GitHubRepositoryCache(key, stars, forks, fetched.etag(), now);
+						: new GitHubRepositoryCache(key, stars, forks, watchers, fetched.etag(), now);
 				if (existing != null) {
-					row.replace(stars, forks, fetched.etag(), now);
+					row.replace(stars, forks, watchers, fetched.etag(), now);
 				}
 				cache.save(row);
-				yield Outcome.fresh(new GitHubRepositoryStats(ref.fullName(), stars, forks, now));
+				yield Outcome.fresh(new GitHubRepositoryStats(ref.fullName(), stars, forks, watchers, now));
 			}
 			case NOT_MODIFIED -> {
-				if (existing == null || existing.getStars() == null || existing.getForks() == null) {
+				if (existing == null || existing.getStars() == null || existing.getForks() == null
+						|| existing.getWatchers() == null) {
 					yield Outcome.failed();
 				}
 				existing.touch(now);
 				cache.save(existing);
-				yield Outcome.fresh(
-						new GitHubRepositoryStats(ref.fullName(), existing.getStars(), existing.getForks(), now));
+				yield Outcome.fresh(new GitHubRepositoryStats(ref.fullName(), existing.getStars(),
+						existing.getForks(), existing.getWatchers(), now));
 			}
 			case NOT_FOUND -> {
 				GitHubRepositoryCache row = existing != null ? existing
-						: new GitHubRepositoryCache(key, null, null, null, now);
+						: new GitHubRepositoryCache(key, null, null, null, null, now);
 				if (existing != null) {
-					row.replace(null, null, null, now);
+					row.replace(null, null, null, null, now);
 				}
 				cache.save(row);
 				yield Outcome.unavailable();

@@ -93,7 +93,6 @@ class ProjectActivityServiceTests {
 			.isEqualTo(ProjectActivitySummary.EMPTY);
 
 		assertThat(projectService.findById(project.id()).activity()).isEqualTo(ProjectActivitySummary.EMPTY);
-		assertThat(activityService.supportStatsFor(owner.getId())).isEqualTo(SupportStats.EMPTY);
 	}
 
 	@Test
@@ -114,24 +113,6 @@ class ProjectActivityServiceTests {
 		assertThat(activityService.record(null, project.id(), ActivityType.GITHUB_CLICK, "203.0.113.10", "Browser A"))
 			.isEqualTo(new ProjectActivitySummary(3, 1));
 
-		// Anonymous activity counts toward project metrics but not member support totals.
-		assertThat(activityService.supportStatsFor(owner.getId())).isEqualTo(SupportStats.EMPTY);
-	}
-
-	@Test
-	void computesSupportGivenAndReceived() {
-		User owner = newUser(910006L, "activity-support-owner");
-		User visitor = newUser(910007L, "activity-support-visitor");
-		ProjectResponse project = newProject(owner, "support");
-
-		activityService.record(owner, project.id(), ActivityType.VISIT, "10.0.0.1", "UA");
-		activityService.record(null, project.id(), ActivityType.VISIT, "10.0.0.2", "UA");
-		activityService.record(visitor, project.id(), ActivityType.VISIT, "10.0.0.3", "UA");
-		activityService.record(visitor, project.id(), ActivityType.GITHUB_CLICK, "10.0.0.3", "UA");
-
-		assertThat(activityService.supportStatsFor(visitor.getId())).isEqualTo(new SupportStats(2, 0));
-		assertThat(activityService.supportStatsFor(owner.getId())).isEqualTo(new SupportStats(0, 2));
-		assertThat(projectService.findById(project.id()).activity()).isEqualTo(new ProjectActivitySummary(2, 1));
 	}
 
 	@Test

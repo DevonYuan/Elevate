@@ -51,8 +51,8 @@ class ProjectGitHubStatsControllerTests {
 
 	@Test
 	void exposesStatsOnProjectAndRequiresAuthenticationToRefresh() throws Exception {
-		gitHubClient.putSequence("stats-http-owner/demo", GitHubClient.FetchResult.ok(12, 3, "e1"),
-				GitHubClient.FetchResult.ok(15, 4, "e2"));
+		gitHubClient.putSequence("stats-http-owner/demo", GitHubClient.FetchResult.ok(12, 3, 2, "e1"),
+				GitHubClient.FetchResult.ok(15, 4, 6, "e2"));
 		User owner = userService.syncGitHubProfile(920020L, "stats-http-owner", "Stats HTTP Owner",
 				"https://github.com/stats-http-owner", null);
 		ProjectResponse project = projectService.create(owner,
@@ -63,7 +63,8 @@ class ProjectGitHubStatsControllerTests {
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.githubStats.repository").value("stats-http-owner/demo"))
 			.andExpect(jsonPath("$.githubStats.stars").value(12))
-			.andExpect(jsonPath("$.githubStats.forks").value(3));
+			.andExpect(jsonPath("$.githubStats.forks").value(3))
+			.andExpect(jsonPath("$.githubStats.watchers").value(2));
 
 		mockMvc.perform(post("/api/projects/{id}/github/refresh", project.id()))
 			.andExpect(status().isUnauthorized());
@@ -73,7 +74,8 @@ class ProjectGitHubStatsControllerTests {
 		mockMvc.perform(post("/api/projects/{id}/github/refresh", project.id()).with(authentication(auth)))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.githubStats.stars").value(15))
-			.andExpect(jsonPath("$.githubStats.forks").value(4));
+			.andExpect(jsonPath("$.githubStats.forks").value(4))
+			.andExpect(jsonPath("$.githubStats.watchers").value(6));
 
 		mockMvc.perform(post("/api/projects/{id}/github/refresh", UUID.randomUUID()).with(authentication(auth)))
 			.andExpect(status().isNotFound());

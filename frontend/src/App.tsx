@@ -316,8 +316,9 @@ function App() {
                         {profile.supportReceived}
                       </Text>
                       <Text style={styles.supportNote}>
-                        Measured on Elevate: deduplicated visits and GitHub link clicks from other
-                        members. External metrics like GitHub stars are tracked separately.
+                        Support counts active GitHub stars and watches given through Elevate,
+                        kept in sync with GitHub. Visits and GitHub link clicks are measured
+                        separately as on-platform activity.
                       </Text>
                     </View>
                   )}

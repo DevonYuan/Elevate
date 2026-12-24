@@ -9,6 +9,7 @@ export type ActivityLabels = {
 export type GitHubStatsLabels = {
   stars: string
   forks: string
+  watchers: string
   summary: string
 }
 
@@ -38,9 +39,11 @@ export function githubStatsLabels(
   if (!stats) return null
   const stars = `${stats.stars} ${stats.stars === 1 ? 'star' : 'stars'}`
   const forks = `${stats.forks} ${stats.forks === 1 ? 'fork' : 'forks'}`
+  const watchers = `${stats.watchers} ${stats.watchers === 1 ? 'watcher' : 'watchers'}`
   return {
     stars,
     forks,
-    summary: `${stars} · ${forks}`,
+    watchers,
+    summary: `${stars} · ${forks} · ${watchers}`,
   }
 }

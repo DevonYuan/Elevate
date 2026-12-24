@@ -1,6 +1,8 @@
 import { Platform } from 'react-native'
 import type {
   GitHubStarStatus,
+  GitHubSupportStatus,
+  GitHubWatchStatus,
   MemberAnalytics,
   PendingProjectImage,
   Project,
@@ -19,7 +21,7 @@ const defaultApiBaseUrl = Platform.OS === 'android' ? 'http://10.0.2.2:8080' : '
 
 export const API_BASE_URL = (process.env.EXPO_PUBLIC_API_URL ?? defaultApiBaseUrl).replace(/\/+$/, '')
 
-export const GITHUB_LOGIN_URL = `${API_BASE_URL}/oauth2/authorization/github-app`
+export const GITHUB_LOGIN_URL = `${API_BASE_URL}/oauth2/authorization/github`
 
 export class ApiError extends Error {
   status: number
@@ -108,8 +110,20 @@ export function refreshProjectGitHubStats(id: string): Promise<Project> {
   return apiFetch<Project>(`/api/projects/${id}/github/refresh`, { method: 'POST' })
 }
 
-export function getProjectStarStatus(id: string): Promise<GitHubStarStatus> {
-  return apiFetch<GitHubStarStatus>(`/api/projects/${id}/github/star-status`)
+export function getProjectSupportStatus(id: string): Promise<GitHubSupportStatus> {
+  return apiFetch<GitHubSupportStatus>(`/api/projects/${id}/github/support-status`)
+}
+
+export function setProjectStarred(id: string, starred: boolean): Promise<GitHubStarStatus> {
+  return apiFetch<GitHubStarStatus>(`/api/projects/${id}/github/star`, {
+    method: starred ? 'PUT' : 'DELETE',
+  })
+}
+
+export function setProjectWatching(id: string, watching: boolean): Promise<GitHubWatchStatus> {
+  return apiFetch<GitHubWatchStatus>(`/api/projects/${id}/github/watch`, {
+    method: watching ? 'PUT' : 'DELETE',
+  })
 }
 
 export function getMyAnalytics(days = 14): Promise<MemberAnalytics> {

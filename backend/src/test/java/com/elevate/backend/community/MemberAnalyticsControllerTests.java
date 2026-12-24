@@ -43,6 +43,9 @@ class MemberAnalyticsControllerTests {
 	private ProjectActivityService activityService;
 
 	@Autowired
+	private ProjectSupportService supportService;
+
+	@Autowired
 	private InMemoryGitHubClient gitHubClient;
 
 	@BeforeEach
@@ -59,7 +62,7 @@ class MemberAnalyticsControllerTests {
 	void returnsAnalyticsForSignedInMember() throws Exception {
 		User owner = userService.syncGitHubProfile(930050L, "analytics-http-owner", "Analytics HTTP Owner",
 				"https://github.com/analytics-http-owner", null);
-		gitHubClient.putOk("analytics-http-owner/demo", 7, 2, "\"e\"");
+		gitHubClient.putOk("analytics-http-owner/demo", 7, 2, 4, "\"e\"");
 		ProjectResponse project = projectService.create(owner,
 				new ProjectRequest("Analytics HTTP", "Description",
 						"https://github.com/analytics-http-owner/demo", List.of("react")));
@@ -67,6 +70,8 @@ class MemberAnalyticsControllerTests {
 				"https://github.com/analytics-http-visitor", null);
 		activityService.record(visitor, project.id(), ActivityType.VISIT, "198.51.100.1", "UA");
 		activityService.record(visitor, project.id(), ActivityType.GITHUB_CLICK, "198.51.100.1", "UA");
+		supportService.recordActive(visitor, project.id(), SupportType.STAR);
+		supportService.recordActive(visitor, project.id(), SupportType.WATCH);
 
 		UsernamePasswordAuthenticationToken ownerAuth = new UsernamePasswordAuthenticationToken(
 				String.valueOf(owner.getGithubId()), "n/a", List.of());
@@ -79,12 +84,14 @@ class MemberAnalyticsControllerTests {
 			.andExpect(jsonPath("$.totalGithubClicks").value(1))
 			.andExpect(jsonPath("$.totalStars").value(7))
 			.andExpect(jsonPath("$.totalForks").value(2))
+			.andExpect(jsonPath("$.totalWatchers").value(4))
 			.andExpect(jsonPath("$.supportGiven").value(0))
 			.andExpect(jsonPath("$.supportReceived").value(2))
 			.andExpect(jsonPath("$.projects.length()").value(1))
 			.andExpect(jsonPath("$.projects[0].title").value("Analytics HTTP"))
 			.andExpect(jsonPath("$.projects[0].visits").value(1))
-			.andExpect(jsonPath("$.projects[0].stars").value(7));
+			.andExpect(jsonPath("$.projects[0].stars").value(7))
+			.andExpect(jsonPath("$.projects[0].watchers").value(4));
 
 		mockMvc.perform(get("/api/me/analytics").param("days", "3").with(authentication(ownerAuth)))
 			.andExpect(status().isOk())

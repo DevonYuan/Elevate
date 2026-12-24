@@ -70,9 +70,9 @@ class ProjectStarStatusControllerTests {
 		OAuth2User principal = new DefaultOAuth2User(List.of(new SimpleGrantedAuthority("ROLE_USER")), attributes,
 				"id");
 		OAuth2AuthenticationToken authentication = new OAuth2AuthenticationToken(principal,
-				List.of(new SimpleGrantedAuthority("ROLE_USER")), "github-app");
+				List.of(new SimpleGrantedAuthority("ROLE_USER")), "github");
 
-		ClientRegistration registration = ClientRegistration.withRegistrationId("github-app")
+		ClientRegistration registration = ClientRegistration.withRegistrationId("github")
 			.clientId("test-client-id")
 			.clientSecret("test-client-secret")
 			.authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)

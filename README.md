@@ -41,22 +41,23 @@ The application will initially use a modular monolith, with a React frontend com
 
 ## Running Locally
 
-Prerequisites: Java 21+ (the Maven wrapper is included), Node.js 20+ and npm, a Supabase project, and a GitHub App for sign-in. Docker is only required to run the backend tests (Testcontainers). No global Expo CLI install is required — Expo runs through `npx` and the npm scripts. Xcode and Android Studio are only needed later if you want to run native iOS/Android builds.
+Prerequisites: Java 21+ (the Maven wrapper is included), Node.js 20+ and npm, a Supabase project, a GitHub **OAuth App** for sign-in, starring and watching, and a GitHub **App** for webhooks. Docker is only required to run the backend tests (Testcontainers). No global Expo CLI install is required — Expo runs through `npx` and the npm scripts. Xcode and Android Studio are only needed later if you want to run native iOS/Android builds.
 
 ### Backend
 
 ```sh
 cd backend
-# first time only: create .env from the example, then fill in Supabase + GitHub App values
+# first time only: create .env from the example, then fill in Supabase + GitHub OAuth App and GitHub App values
 [ -f .env ] || cp .env.example .env
 ./mvnw spring-boot:run
 ```
 
-> **Warning:** Do not run `cp .env.example .env` if `backend/.env` already exists — it will overwrite your Supabase and GitHub App credentials with blanks.
+> **Warning:** Do not run `cp .env.example .env` if `backend/.env` already exists — it will overwrite your Supabase and GitHub credentials with blanks.
 
 - `backend/.env` is loaded automatically; no need to export variables manually.
 - Flyway migrations run on startup, and the API listens on http://localhost:8080.
-- Set your GitHub App callback URL to `http://localhost:8080/login/oauth2/code/github-app` and the GitHub App homepage URL to `http://localhost:8081/`.
+- Create a GitHub **OAuth App** (Developer settings → OAuth Apps) with homepage URL `http://localhost:8081/` and callback URL `http://localhost:8080/login/oauth2/code/github`, then set `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` in `backend/.env`. Sign-in requests the `read:user`, `notifications` and `public_repo` scopes: `notifications` allows watching/unwatching repositories from within Elevate and `public_repo` allows starring/unstarring public repositories. Members must sign out and sign back in after scopes change so their GitHub access token is re-issued.
+- To sync support with external changes, create a GitHub **App** (separate from the OAuth App), enable webhooks with URL `https://<backend-host>/api/webhooks/github`, subscribe to the **Star** and **Watch** events (requires the **Metadata** repository read permission), install the app on the repositories that will be listed, and set `GITHUB_WEBHOOK_SECRET` in `backend/.env` to the same high-entropy secret configured on the GitHub App. For local development, use a proxy such as [Smee](https://smee.io/) or ngrok to forward deliveries to `http://localhost:8080/api/webhooks/github`.
 - Keep `FRONTEND_URL=http://localhost:8081/` in `backend/.env`; it is used for post-sign-in redirects and to allow the Expo web origin via CORS.
 - For project images, also set `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and optionally `SUPABASE_STORAGE_BUCKET` (default `project-images`) in `backend/.env`.
 - Supabase's direct database host is IPv6-only; if your network lacks IPv6, use the session pooler connection details (host `aws-<n>-<region>.pooler.supabase.com`, port `5432`, user `postgres.<project-ref>`).
@@ -131,7 +132,7 @@ Deleting an image or project removes the corresponding storage objects. The fron
 
 ## On-Platform Activity Tracking
 
-The app measures two kinds of on-platform support and keeps them separate from external metrics (such as GitHub stars and forks, which are fetched separately — see GitHub Repository Statistics below):
+The app measures two kinds of on-platform activity and keeps them separate from external metrics (such as GitHub stars, forks and watchers, which are fetched separately — see GitHub Repository Statistics below):
 
 - **Visits** — recorded when a project's detail modal is opened.
 - **GitHub clicks** — recorded when a visitor clicks the **GitHub repository** link for a project.
@@ -140,7 +141,7 @@ These counts are shown on project cards and in the project detail modal, labelle
 
 Duplicate prevention: each viewer can contribute at most one visit and one GitHub click per project per UTC day. Signed-in viewers are identified by account; anonymous viewers by a salted HMAC hash of IP address and user agent (the raw values are never stored). Project owners' own visits and clicks are ignored, and a unique `dedupe_key` with `INSERT ... ON CONFLICT DO NOTHING` makes deduplication atomic under concurrent requests. Activity rows live in the `project_activity` table (migration `V9`) and are removed when their project is deleted.
 
-Public contribution information: `supportGiven` counts a member's deduplicated visits and GitHub clicks on other members' projects, while `supportReceived` counts deduplicated visits and clicks from other signed-in members on their own projects. Anonymous activity counts toward project metrics only. Both values are returned by `GET /api/users/{githubLogin}` and shown in the signed-in dashboard under **Your contribution**.
+Public contribution information: `supportGiven` and `supportReceived` are based on verified GitHub support (active stars and watches) given through Elevate, **not** on visits or GitHub link clicks — see Verified GitHub Support and Webhooks below. Visits and clicks remain on-platform activity metrics only. Both values are returned by `GET /api/users/{githubLogin}` and shown in the signed-in dashboard under **Your contribution**.
 
 API:
 
@@ -158,41 +159,59 @@ Configuration in `backend/.env`:
 - Retrieve the authenticated user's account information through the GitHub API (`GET /user`), including their stable GitHub ID, username, display name, profile URL and profile picture URL (`avatar_url`).
 - Store the profile information in PostgreSQL and display the profile picture directly from its URL. Refresh the information at sign-in; a manual refresh may be added later.
 - Retrieve and cache public repository information, including star counts.
-- GitHub supports checking an authorized user's current star status through `GET /user/starred/{owner}/{repo}`, with appropriate read permissions. This cannot establish whether the star originated from this app or whether it is genuine. Any individual verification feature should be evaluated against GitHub's policies and must not be used to incentivize artificial engagement or reciprocal starring.
+- Signed-in members can star or unstar a project's GitHub repository from within the app using the GitHub API (`PUT`/`DELETE /user/starred/{owner}/{repo}`) with their own GitHub OAuth App access token. This requires the `public_repo` OAuth scope (GitHub returns 404 without it). The app also checks whether a member has starred a repository via `GET /user/starred/{owner}/{repo}`.
+- Signed-in members can also watch or unwatch a project's GitHub repository from within the app using GitHub's GraphQL `viewerSubscription` / `updateSubscription` API with their own GitHub OAuth App access token. This requires the `notifications` OAuth scope ("watch and unwatch access to a repository"). GitHub App user tokens cannot change repository watch state — the REST repository subscription endpoints do not work with GitHub App or fine-grained tokens, and GraphQL `updateSubscription` fails with `Resource not accessible by integration` — so watch state is only writable with a classic OAuth App token carrying the `notifications` scope.
+- Project submissions require a direct public GitHub repository link (`https://github.com/owner/repo`). Non-GitHub URLs, profile links, subpages such as `/tree/...` or `/issues`, and URLs with query strings/fragments are rejected. The backend normalizes valid links to `https://github.com/owner/repo` and checks GitHub to confirm the repository exists and is public (if GitHub is temporarily unreachable/rate-limited, submission is allowed and stats are retried later).
+- Starring and watching are voluntary member actions; they must not be used to incentivize artificial engagement or reciprocal starring (see GitHub's Acceptable Use Policies).
+
+## Verified GitHub Support and Webhooks
+
+Support given/received counts **active, verified** GitHub stars and watches given through Elevate, preventing members from inflating support and then unstarring/unwatching:
+
+- **Support records:** In-app star/watch actions create rows in `project_support` (migration `V12`) with type `STAR` or `WATCH`, keyed by project, member and type, and store the normalized `owner/repo` key. Repeating an action is idempotent, self-support on a member's own project is ignored, and `supportGiven`/`supportReceived` count only active support rows from other members.
+- **Only in-app actions create support:** External stars/watches alone never create Elevate support. Webhooks and status checks only update or deactivate existing rows that were created through the app.
+- **Webhook sync:** `POST /api/webhooks/github` verifies `X-Hub-Signature-256` using `GITHUB_WEBHOOK_SECRET` and handles `star` (`created` → active, `deleted` → inactive) and `watch` (`started` → active; also handles `stopped`/`deleted` if delivered) events. It updates existing support rows for the matching GitHub user ID and repository, evicts the cached repository stats, and accepts `ping` deliveries. GitHub Apps receive repository webhooks for repositories the app can access, so install the app on project repositories and subscribe to the **Star** and **Watch** events. For local development forward deliveries with Smee/ngrok to `http://localhost:8080/api/webhooks/github`.
+- **Status checks and reconciliation:** `GET /api/projects/{id}/github/support-status` (authenticated) returns `{ "starred": true|false|null, "watching": true|false|null }` and reconciles existing support rows with GitHub (for example deactivating support after an external unstar/unwatch) without creating new support. GitHub does not send an unwatch webhook, so in-app unwatch updates immediately and external unwatch is reconciled on the next support-status check.
+- **Also in-app:** `PUT`/`DELETE /api/projects/{id}/github/star` and `PUT`/`DELETE /api/projects/{id}/github/watch` call GitHub with the member's OAuth token and return `{ "starred": ... }` / `{ "watching": ... }`. Failures map to `401` (token unavailable/expired), `403` (GitHub refusal or missing OAuth scope), `404` (project/repository not found or the authorization lacks access — GitHub also answers 404 for starring without the `public_repo` scope), and `502` (GitHub unavailable).
 
 ## GitHub Repository Statistics
 
-Projects show **external** GitHub metrics (stars and forks) alongside the on-platform measured activity, clearly labelled separately:
+Projects show **external** GitHub metrics (stars, forks and watchers) alongside the on-platform measured activity, clearly labelled separately:
 
-- **Fetching:** The backend calls the GitHub REST API `GET /repos/{owner}/{repo}` for each project's `githubUrl` (parsing `github.com/{owner}/{repo}` URLs, including `.git` suffixes and sub-paths) and stores `stars`, `forks`, the ETag and `fetched_at` in `github_repository_cache` (migration `V10`).
+- **Fetching:** The backend calls the GitHub REST API `GET /repos/{owner}/{repo}` for each project's `githubUrl` (parsing `github.com/{owner}/{repo}` URLs, including `.git` suffixes and sub-paths) and stores `stars`, `forks`, `watchers` (from `subscribers_count`, the number of people watching the repository), the ETag and `fetched_at` in `github_repository_cache` (migrations `V10` and `V11`).
 - **Caching:** Stats are cached for 10 minutes by default (`GITHUB_STATS_TTL`). Refreshes use conditional requests with the stored ETag (GitHub replies `304 Not Modified` when unchanged), are shared by all projects pointing at the same repository (case-insensitive `owner/repo` key), and run concurrently.
 - **Failure handling:** If GitHub is unreachable or rate-limited, stale cached values are served when available; otherwise the project is returned without stats (`githubStats: null`). A 404 (private or missing repository) is cached as unavailable until the TTL expires.
 - **API:**
-  - Project responses include `githubStats: { repository, stars, forks, fetchedAt }` (or `null`).
+  - Project responses include `githubStats: { repository, stars, forks, watchers, fetchedAt }` (or `null`).
   - `POST /api/projects/{id}/github/refresh` (authenticated) bypasses the cache TTL for one project and returns the updated project.
   - `GET /api/projects/{id}/github/star-status` (authenticated) reports whether the signed-in member has starred the repository: `{ "starred": true | false | null }`. It calls `GET /user/starred/{owner}/{repo}` with the member's OAuth access token (204 = starred, 404 = not starred); `null` means the status could not be determined (no token available, API error, or insufficient permissions).
-- **Rate limits:** Unauthenticated GitHub API requests are limited to 60 per hour per IP. Optionally set `GITHUB_API_TOKEN` in `backend/.env` to raise the limit to 5000 per hour. Other optional settings: `GITHUB_STATS_TTL` (ISO-8601 duration, default `PT10M`), `GITHUB_API_BASE_URL` (default `https://api.github.com`), `GITHUB_CONNECT_TIMEOUT`/`GITHUB_READ_TIMEOUT` (defaults `PT2S`/`PT3S`). Star-status lookups are rate-limited per member (`GITHUB_STAR_STATUS_RATE_LIMIT_PER_MINUTE`, default 30 per minute).
-- **Frontend:** Project cards show `N stars · M forks · External (GitHub)` below the measured activity line. The detail modal shows the same and, for signed-in members, a **Refresh** action that forces a refresh and a `★ Starred by you` / `☆ Not starred by you` indicator from the star-status endpoint. Opening the modal also re-fetches the project detail so newer stats appear.
+  - `GET /api/projects/{id}/github/support-status` (authenticated) reports both star and watch status (`{ "starred": true | false | null, "watching": true | false | null }`) and reconciles existing in-app support rows with GitHub.
+  - `PUT`/`DELETE /api/projects/{id}/github/star` (authenticated) star/unstar via `PUT`/`DELETE /user/starred/{owner}/{repo}` using the member's OAuth access token and manage the member's active `STAR` support.
+  - `PUT`/`DELETE /api/projects/{id}/github/watch` (authenticated) watch/unwatch via GitHub's GraphQL `updateSubscription` mutation (state `SUBSCRIBED`/`UNSUBSCRIBED`) and manage the member's active `WATCH` support.
+- **Rate limits:** Unauthenticated GitHub API requests are limited to 60 per hour per IP. Optionally set `GITHUB_API_TOKEN` in `backend/.env` to raise the limit to 5000 per hour. Other optional settings: `GITHUB_STATS_TTL` (ISO-8601 duration, default `PT10M`), `GITHUB_API_BASE_URL` (default `https://api.github.com`), `GITHUB_CONNECT_TIMEOUT`/`GITHUB_READ_TIMEOUT` (defaults `PT2S`/`PT3S`). Support-status lookups share the star-status limit and star/watch updates are rate-limited per member (`GITHUB_STAR_STATUS_RATE_LIMIT_PER_MINUTE`, `GITHUB_STAR_RATE_LIMIT_PER_MINUTE`, `GITHUB_WATCH_RATE_LIMIT_PER_MINUTE`, default 30 per minute each).
+- **Frontend:** Project cards show `N stars · M forks · K watchers · External (GitHub)` below the measured activity line. The detail modal shows the same and, for signed-in members, a **Refresh** action that forces a refresh plus `★ Star on GitHub` / `★ Starred — click to unstar` and `Watch on GitHub` / `Watching — click to unwatch` buttons that update GitHub support directly through the backend without leaving the app. Support status is loaded from the support-status endpoint. Opening the modal also re-fetches the project detail so newer stats appear.
 
-GitHub stars are external metrics: they are shown for context and are not mixed into on-platform support totals (`supportGiven`/`supportReceived`). The star-status indicator is read-only and informational; it must not be used to incentivize artificial engagement or reciprocal starring (see GitHub's Acceptable Use Policies).
+GitHub stars, forks and watchers remain external metrics: they are shown for context and are not mixed into on-platform activity totals. Only active stars/watches given through Elevate count as support (`supportGiven`/`supportReceived`). In-app starring/watching is voluntary and must not be used to incentivize artificial engagement or reciprocal starring (see GitHub's Acceptable Use Policies).
 
 ## Personal Analytics
 
 Signed-in members get a personal analytics view (`GET /api/me/analytics?days=14`, authenticated) summarising their own projects:
 
-- **Totals (all time per project):** support given and received, visits, GitHub clicks, GitHub stars and forks (external stats are `null` when unavailable).
+- **Totals (all time per project):** verified support given and received (active in-app stars/watches), visits, GitHub clicks, GitHub stars, forks and watchers (external stats are `null` when unavailable).
 - **Daily series:** visits and GitHub clicks per UTC day for the requested window (`days` between 1 and 90, default 14; values outside the range are clamped), including zero-activity days.
-- **Per-project breakdown:** visits, GitHub clicks and cached GitHub stars/forks for each of the member's projects.
+- **Per-project breakdown:** visits, GitHub clicks and cached GitHub stars/forks/watchers for each of the member's projects.
 
 In the frontend, the signed-in dashboard has an **Analytics** tab (`frontend/src/components/AnalyticsPanel.tsx`) with 7/14/30-day range buttons, summary tiles, a simple bar chart of daily visits vs GitHub clicks (drawn with React Native views, no chart dependency) and a per-project list. All on-platform numbers are deduplicated by the activity tracking rules above; external GitHub stats come from the repository cache.
 
 ## Security, Moderation and Testing
 
-- **Authentication and ownership:** every mutating endpoint (project create/update/delete, image upload/delete, GitHub stats refresh, personal analytics) and the viewer-specific star-status lookup require a signed-in session; project mutations and image management are owner-only (403 otherwise). Public read endpoints remain anonymous. Covered by `ProjectSecurityTests` (MockMvc).
+- **Authentication and ownership:** every mutating endpoint (project create/update/delete, image upload/delete, GitHub stats refresh, GitHub star/watch updates, personal analytics) and the viewer-specific star-status/support-status lookups require a signed-in session; project mutations and image management are owner-only (403 otherwise). Public read endpoints remain anonymous. The GitHub webhook endpoint is public but requires a valid `X-Hub-Signature-256` HMAC signature. Covered by `ProjectSecurityTests` and `GitHubWebhookControllerTests` (MockMvc).
 - **Rate limiting:** a lightweight in-memory fixed-window limiter protects public and GitHub-quota-consuming endpoints:
   - `POST /api/projects/{id}/activity` — 60 requests per minute per client IP (`ACTIVITY_RATE_LIMIT_PER_MINUTE`, `0` disables).
   - `POST /api/projects/{id}/github/refresh` — 30 refreshes per hour per member (`GITHUB_REFRESH_RATE_LIMIT_PER_HOUR`, `0` disables).
-  - `GET /api/projects/{id}/github/star-status` — 30 lookups per minute per member (`GITHUB_STAR_STATUS_RATE_LIMIT_PER_MINUTE`, `0` disables).
+  - `GET /api/projects/{id}/github/star-status` and `GET /api/projects/{id}/github/support-status` — 30 lookups per minute per member (`GITHUB_STAR_STATUS_RATE_LIMIT_PER_MINUTE`, `0` disables).
+  - `PUT`/`DELETE /api/projects/{id}/github/star` — 30 star updates per minute per member (`GITHUB_STAR_RATE_LIMIT_PER_MINUTE`, `0` disables).
+  - `PUT`/`DELETE /api/projects/{id}/github/watch` — 30 watch updates per minute per member (`GITHUB_WATCH_RATE_LIMIT_PER_MINUTE`, `0` disables).
   - Excess requests receive `429 Too Many Requests`. The limiter is per backend instance; a shared store (for example Redis) would be needed if the backend is scaled horizontally.
 - **Content moderation:** `ProjectContentModeration` rejects project titles/descriptions that contain blocked abusive terms (including attempts to hide them with zero-width characters), repeated-character spam (12+ identical characters in a row), control characters, or more than 3 links. Rejected submissions return `400` with a descriptive message.
 - **Data protection:** Supabase Storage is accessed only with the server-side key; the database denies `anon`/`authenticated` roles on application tables via RLS and revoked grants; anonymous activity is stored only as a salted HMAC of IP + user agent.
@@ -204,8 +223,8 @@ In the frontend, the signed-in dashboard has an **Analytics** tab (`frontend/src
 - **Database:** PostgreSQL 17 on Supabase; Flyway migrations apply automatically on startup. Keep backups/PITR enabled and use the Supabase session pooler host on IPv4-only networks.
 - **Storage:** public Supabase Storage bucket `project-images` (5 MB limit, JPEG/PNG/WEBP/GIF). The service role key stays only in backend secrets.
 - **Frontend:** static Expo web export (`cd frontend && npm run build` → `frontend/dist`) served by a static host/CDN, with `EXPO_PUBLIC_API_URL` set at build time to the deployed backend URL.
-- **Backend environment:** `SUPABASE_*` database settings, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_REDIRECT_URI`, `GITHUB_APP_HOMEPAGE_URL`, `FRONTEND_URL`, `ACTIVITY_HASH_SALT`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_STORAGE_BUCKET`, and optionally `GITHUB_API_TOKEN` (recommended in production to raise the GitHub API limit from 60/h to 5000/h) and `GITHUB_STATS_TTL`.
-- **OAuth and CORS:** register the production callback URL (`https://<api-host>/login/oauth2/code/github-app`) and homepage URL (`https://<web-host>/`) in the GitHub App settings, and set `FRONTEND_URL` to the web origin so CORS and post-sign-in redirects match. Prefer serving the web app and API on the same site (e.g. subdomains) so the session cookie works with `SameSite=Lax`.
+- **Backend environment:** `SUPABASE_*` database settings, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_REDIRECT_URI`, `GITHUB_APP_HOMEPAGE_URL`, `GITHUB_WEBHOOK_SECRET`, `FRONTEND_URL`, `ACTIVITY_HASH_SALT`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_STORAGE_BUCKET`, and optionally `GITHUB_API_TOKEN` (recommended in production to raise the GitHub API limit from 60/h to 5000/h) and `GITHUB_STATS_TTL`.
+- **OAuth, webhooks and CORS:** register the production callback URL (`https://<api-host>/login/oauth2/code/github`) and homepage URL (`https://<web-host>/`) in the GitHub **OAuth App** settings; register the production webhook URL (`https://<api-host>/api/webhooks/github`) in the GitHub **App** settings, subscribe it to **Star** and **Watch** events, and configure the matching webhook secret. Set `FRONTEND_URL` to the web origin so CORS and post-sign-in redirects match. Prefer serving the web app and API on the same site (e.g. subdomains) so the session cookie works with `SameSite=Lax`.
 - **Health checks and logs:** expose `/actuator/health` for liveness/readiness probes and collect backend logs (including GitHub rate-limit warnings).
 - **Mobile later:** the same Expo codebase can target iOS/Android; cookie-based sign-in and `EXPO_PUBLIC_API_URL` are the main pieces to adapt.
 

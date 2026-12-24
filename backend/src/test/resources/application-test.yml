@@ -3,6 +3,6 @@ spring:
     oauth2:
       client:
         registration:
-          github-app:
+          github:
             client-id: test-client-id
             client-secret: test-client-secret

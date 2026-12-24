@@ -2,6 +2,7 @@ package com.elevate.backend.project;
 
 import com.elevate.backend.community.ProjectActivityService;
 import com.elevate.backend.community.ProjectActivitySummary;
+import com.elevate.backend.integration.GitHubClient;
 import com.elevate.backend.integration.GitHubRepositoryRef;
 import com.elevate.backend.integration.GitHubRepositoryStats;
 import com.elevate.backend.integration.GitHubStatsService;
@@ -398,12 +399,44 @@ public class ProjectService {
 		if (!host.equals("github.com") && !host.equals("www.github.com")) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "GitHub link must be a github.com URL");
 		}
-		List<String> pathSegments = pathSegments(uri);
-		if (pathSegments.size() < 2) {
+		if (uri.getQuery() != null || uri.getFragment() != null) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-					"GitHub link must point to a repository (github.com/owner/repo)");
+					"GitHub link must point directly to a repository (https://github.com/owner/repo)");
 		}
-		return rawUrl.trim();
+		List<String> pathSegments = pathSegments(uri);
+		if (pathSegments.size() != 2) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+					"GitHub link must point directly to a repository (https://github.com/owner/repo)");
+		}
+		String owner = pathSegments.get(0);
+		String repo = pathSegments.get(1);
+		if (repo.toLowerCase(Locale.ROOT).endsWith(".git")) {
+			repo = repo.substring(0, repo.length() - 4);
+		}
+		if (!isValidGithubOwner(owner) || !isValidGithubRepo(repo)) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+					"GitHub link must point to a valid repository (https://github.com/owner/repo)");
+		}
+		GitHubRepositoryRef reference = new GitHubRepositoryRef(owner, repo);
+		GitHubClient.RepositoryAvailability availability = githubStats.checkRepository(reference);
+		if (availability == GitHubClient.RepositoryAvailability.NOT_FOUND) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+					"GitHub repository not found or not public: " + reference.fullName());
+		}
+		if (availability == GitHubClient.RepositoryAvailability.UNKNOWN) {
+			log.warn("Unable to verify GitHub repository {} right now; allowing submission",
+					reference.fullName());
+		}
+		return "https://github.com/" + owner + "/" + repo;
+	}
+
+	private boolean isValidGithubOwner(String owner) {
+		return owner.length() <= 39 && owner.matches("^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$");
+	}
+
+	private boolean isValidGithubRepo(String repo) {
+		return repo.length() <= 100 && !repo.equals(".") && !repo.equals("..")
+				&& repo.matches("^[A-Za-z0-9._-]+$");
 	}
 
 	private URI parseHttpUri(String rawUrl, String label) {

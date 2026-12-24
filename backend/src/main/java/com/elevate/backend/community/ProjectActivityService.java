@@ -35,8 +35,8 @@ import java.util.UUID;
  * metrics cannot be self-inflated.
  *
  * <p>
- * These are measured in-app metrics; external metrics such as GitHub stars and
- * forks are tracked separately.
+ * These are measured in-app metrics; external metrics such as GitHub stars, forks
+ * and watchers are tracked separately.
  */
 @Service
 public class ProjectActivityService {
@@ -102,11 +102,6 @@ public class ProjectActivityService {
 	@Transactional(readOnly = true)
 	public ProjectActivitySummary countsForProject(UUID projectId) {
 		return countsForProjects(List.of(projectId)).getOrDefault(projectId, ProjectActivitySummary.EMPTY);
-	}
-
-	@Transactional(readOnly = true)
-	public SupportStats supportStatsFor(UUID userId) {
-		return new SupportStats(activities.countGivenByUser(userId), activities.countReceivedByUser(userId));
 	}
 
 	static String dedupeKey(UUID projectId, ActivityType type, String viewerScope, Instant occurredAt) {

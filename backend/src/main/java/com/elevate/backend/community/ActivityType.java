@@ -2,7 +2,7 @@ package com.elevate.backend.community;
 
 /**
  * On-platform activity measured by the app itself, as opposed to external metrics
- * (such as GitHub stars or forks) that come from other platforms.
+ * (such as GitHub stars, forks or watchers) that come from other platforms.
  */
 public enum ActivityType {
 

@@ -1,6 +1,6 @@
 package com.elevate.backend.user;
 
-import com.elevate.backend.community.ProjectActivityService;
+import com.elevate.backend.community.ProjectSupportService;
 import com.elevate.backend.project.ProjectService;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -17,12 +17,12 @@ public class UserController {
 
 		private final ProjectService projects;
 
-		private final ProjectActivityService activity;
+		private final ProjectSupportService support;
 
-		public UserController(UserService users, ProjectService projects, ProjectActivityService activity) {
+		public UserController(UserService users, ProjectService projects, ProjectSupportService support) {
 				this.users = users;
 				this.projects = projects;
-				this.activity = activity;
+				this.support = support;
 		}
 
 		@GetMapping("/{githubLogin}")
@@ -30,7 +30,7 @@ public class UserController {
 				User user = users.findByGitHubLogin(githubLogin)
 						.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
 				return UserProfileResponse.from(user, projects.findByOwner(user.getId()),
-						activity.supportStatsFor(user.getId()));
+						support.supportStatsFor(user.getId()));
 	}
 
 }

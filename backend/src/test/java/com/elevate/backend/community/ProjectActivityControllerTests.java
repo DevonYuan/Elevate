@@ -41,6 +41,9 @@ class ProjectActivityControllerTests {
 	@Autowired
 	private UserService userService;
 
+	@Autowired
+	private ProjectSupportService supportService;
+
 	private RequestPostProcessor anonymousVisitor(String ip, String userAgent) {
 		return request -> {
 			request.setRemoteAddr(ip);
@@ -156,6 +159,16 @@ class ProjectActivityControllerTests {
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.visits").value(1))
 			.andExpect(jsonPath("$.githubClicks").value(1));
+
+		// Visits and clicks are measured activity, not support.
+		mockMvc.perform(get("/api/users/activity-http-visitor"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.supportGiven").value(0))
+			.andExpect(jsonPath("$.supportReceived").value(0));
+
+		// Verified in-app stars and watches count as support.
+		supportService.recordActive(visitor, project.id(), SupportType.STAR);
+		supportService.recordActive(visitor, project.id(), SupportType.WATCH);
 
 		mockMvc.perform(get("/api/users/activity-http-visitor"))
 			.andExpect(status().isOk())

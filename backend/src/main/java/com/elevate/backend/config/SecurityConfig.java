@@ -26,7 +26,9 @@ public class SecurityConfig {
 			.cors(Customizer.withDefaults())
 			.authorizeHttpRequests(auth -> auth
 				.requestMatchers("/actuator/health", "/actuator/info", "/error").permitAll()
-				.requestMatchers(HttpMethod.GET, "/api/projects/*/github/star-status")
+				.requestMatchers(HttpMethod.POST, "/api/webhooks/github").permitAll()
+				.requestMatchers(HttpMethod.GET, "/api/projects/*/github/star-status",
+						"/api/projects/*/github/support-status")
 				.authenticated()
 				.requestMatchers(HttpMethod.GET, "/api/projects", "/api/projects/**", "/api/users/**", "/api/tags",
 						"/api/tags/**")

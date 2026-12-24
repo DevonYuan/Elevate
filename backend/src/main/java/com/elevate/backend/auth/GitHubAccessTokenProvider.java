@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class GitHubAccessTokenProvider {
 
-	private static final String DEFAULT_REGISTRATION_ID = "github-app";
+	private static final String DEFAULT_REGISTRATION_ID = "github";
 
 	private final OAuth2AuthorizedClientRepository authorizedClients;
 

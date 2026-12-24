@@ -36,6 +36,9 @@ class MemberAnalyticsServiceTests {
 	private ProjectActivityService activityService;
 
 	@Autowired
+	private ProjectSupportService supportService;
+
+	@Autowired
 	private ProjectActivityRepository activityRepository;
 
 	@Autowired
@@ -76,11 +79,13 @@ class MemberAnalyticsServiceTests {
 		managed.setPremium(true);
 		userRepository.save(managed);
 
-		gitHubClient.putOk("analytics-owner/project-one", 12, 3, "\"e\"");
+		gitHubClient.putOk("analytics-owner/project-one", 12, 3, 5, "\"e\"");
 		ProjectResponse first = newProject(managed, "Analytics One", "project-one");
 		ProjectResponse second = newProject(managed, "Analytics Two", "project-two");
 
 		User visitor = newUser(930002L, "analytics-visitor");
+		supportService.recordActive(visitor, first.id(), SupportType.STAR);
+		supportService.recordActive(visitor, first.id(), SupportType.WATCH);
 		// Anonymous activity inserts for controlled timestamps.
 		LocalDate today = LocalDate.now(ZoneOffset.UTC);
 		activityService.record(visitor, first.id(), ActivityType.VISIT, "198.51.100.1", "UA");
@@ -115,6 +120,7 @@ class MemberAnalyticsServiceTests {
 		assertThat(analytics.totalGithubClicks()).isEqualTo(2);
 		assertThat(analytics.totalStars()).isEqualTo(12);
 		assertThat(analytics.totalForks()).isEqualTo(3);
+		assertThat(analytics.totalWatchers()).isEqualTo(5);
 		assertThat(analytics.supportGiven()).isZero();
 		assertThat(analytics.supportReceived()).isEqualTo(2);
 
@@ -129,6 +135,7 @@ class MemberAnalyticsServiceTests {
 		assertThat(firstAnalytics.githubClicks()).isEqualTo(2);
 		assertThat(firstAnalytics.stars()).isEqualTo(12);
 		assertThat(firstAnalytics.forks()).isEqualTo(3);
+		assertThat(firstAnalytics.watchers()).isEqualTo(5);
 
 		MemberAnalyticsResponse.ProjectAnalytics secondAnalytics = analytics.projects()
 			.stream()
@@ -139,6 +146,7 @@ class MemberAnalyticsServiceTests {
 		assertThat(secondAnalytics.githubClicks()).isZero();
 		assertThat(secondAnalytics.stars()).isNull();
 		assertThat(secondAnalytics.forks()).isNull();
+		assertThat(secondAnalytics.watchers()).isNull();
 	}
 
 	@Test

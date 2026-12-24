@@ -66,7 +66,7 @@ class GitHubStatsServiceTests {
 
 	@Test
 	void fetchesStatsOnceAndServesCachedForProjectViews() {
-		gitHubClient.putOk("stats-cache-owner/demo", 42, 7, "\"etag-1\"");
+		gitHubClient.putOk("stats-cache-owner/demo", 42, 7, 11, "\"etag-1\"");
 		User owner = newUser(920001L, "stats-cache-owner");
 
 		ProjectResponse created = newProject(owner, "Stats Cache",
@@ -76,12 +76,14 @@ class GitHubStatsServiceTests {
 		assertThat(created.githubStats().repository()).isEqualTo("Stats-Cache-Owner/Demo");
 		assertThat(created.githubStats().stars()).isEqualTo(42);
 		assertThat(created.githubStats().forks()).isEqualTo(7);
+		assertThat(created.githubStats().watchers()).isEqualTo(11);
 		assertThat(created.githubStats().fetchedAt()).isNotNull();
 		assertThat(gitHubClient.calls()).isEqualTo(1);
 
 		ProjectResponse loaded = projectService.findById(created.id());
 		assertThat(loaded.githubStats().stars()).isEqualTo(42);
 		assertThat(loaded.githubStats().forks()).isEqualTo(7);
+		assertThat(loaded.githubStats().watchers()).isEqualTo(11);
 
 		ProjectResponse fromFeed = projectService.search("Stats Cache", List.of(), 0, 20)
 			.items()
@@ -96,13 +98,14 @@ class GitHubStatsServiceTests {
 		GitHubRepositoryCache row = cache.findById("stats-cache-owner/demo").orElseThrow();
 		assertThat(row.getStars()).isEqualTo(42);
 		assertThat(row.getForks()).isEqualTo(7);
+		assertThat(row.getWatchers()).isEqualTo(11);
 		assertThat(row.getEtag()).isEqualTo("\"etag-1\"");
 	}
 
 	@Test
 	void refreshesStaleCacheWithConditionalRequests() {
-		gitHubClient.putSequence("stats-stale-owner/demo", GitHubClient.FetchResult.ok(42, 7, "\"etag-1\""),
-				GitHubClient.FetchResult.notModified(), GitHubClient.FetchResult.ok(50, 9, "\"etag-2\""));
+		gitHubClient.putSequence("stats-stale-owner/demo", GitHubClient.FetchResult.ok(42, 7, 11, "\"etag-1\""),
+				GitHubClient.FetchResult.notModified(), GitHubClient.FetchResult.ok(50, 9, 13, "\"etag-2\""));
 		User owner = newUser(920002L, "stats-stale-owner");
 		ProjectResponse created = newProject(owner, "Stats Stale",
 				"https://github.com/stats-stale-owner/demo");
@@ -113,6 +116,7 @@ class GitHubStatsServiceTests {
 		ProjectResponse notModified = projectService.findById(created.id());
 		assertThat(notModified.githubStats().stars()).isEqualTo(42);
 		assertThat(notModified.githubStats().forks()).isEqualTo(7);
+		assertThat(notModified.githubStats().watchers()).isEqualTo(11);
 		assertThat(gitHubClient.calls()).isEqualTo(2);
 		assertThat(gitHubClient.lastEtag("stats-stale-owner/demo")).isEqualTo("\"etag-1\"");
 
@@ -120,14 +124,15 @@ class GitHubStatsServiceTests {
 		ProjectResponse refreshed = projectService.refreshGitHubStats(created.id());
 		assertThat(refreshed.githubStats().stars()).isEqualTo(50);
 		assertThat(refreshed.githubStats().forks()).isEqualTo(9);
+		assertThat(refreshed.githubStats().watchers()).isEqualTo(13);
 		assertThat(gitHubClient.calls()).isEqualTo(3);
 		assertThat(cache.findById("stats-stale-owner/demo").orElseThrow().getEtag()).isEqualTo("\"etag-2\"");
 	}
 
 	@Test
 	void forceRefreshBypassesFreshCache() {
-		gitHubClient.putSequence("stats-force-owner/demo", GitHubClient.FetchResult.ok(10, 2, "e1"),
-				GitHubClient.FetchResult.ok(11, 3, "e2"));
+		gitHubClient.putSequence("stats-force-owner/demo", GitHubClient.FetchResult.ok(10, 2, 4, "e1"),
+				GitHubClient.FetchResult.ok(11, 3, 5, "e2"));
 		User owner = newUser(920003L, "stats-force-owner");
 		ProjectResponse created = newProject(owner, "Stats Force",
 				"https://github.com/stats-force-owner/demo");
@@ -136,6 +141,7 @@ class GitHubStatsServiceTests {
 		ProjectResponse refreshed = projectService.refreshGitHubStats(created.id());
 		assertThat(refreshed.githubStats().stars()).isEqualTo(11);
 		assertThat(refreshed.githubStats().forks()).isEqualTo(3);
+		assertThat(refreshed.githubStats().watchers()).isEqualTo(5);
 		assertThat(gitHubClient.calls()).isEqualTo(2);
 	}
 
@@ -161,7 +167,7 @@ class GitHubStatsServiceTests {
 		assertThat(cache.findById("stats-error-owner/demo")).isEmpty();
 
 		// An error with stale cached values keeps serving the stale stats.
-		gitHubClient.putSequence("stats-fallback-owner/demo", GitHubClient.FetchResult.ok(5, 1, "e"),
+		gitHubClient.putSequence("stats-fallback-owner/demo", GitHubClient.FetchResult.ok(5, 1, 2, "e"),
 				GitHubClient.FetchResult.error());
 		User fallbackOwner = newUser(920006L, "stats-fallback-owner");
 		ProjectResponse fallback = newProject(fallbackOwner, "Stats Fallback",
@@ -172,11 +178,12 @@ class GitHubStatsServiceTests {
 		assertThat(afterError.githubStats()).isNotNull();
 		assertThat(afterError.githubStats().stars()).isEqualTo(5);
 		assertThat(afterError.githubStats().forks()).isEqualTo(1);
+		assertThat(afterError.githubStats().watchers()).isEqualTo(2);
 	}
 
 	@Test
 	void sharesCacheAcrossProjectsPointingToSameRepository() {
-		gitHubClient.putOk("stats-shared-owner/shared-repo", 9, 4, "\"e\"");
+		gitHubClient.putOk("stats-shared-owner/shared-repo", 9, 4, 3, "\"e\"");
 		User owner = newUser(920007L, "stats-shared-owner");
 		User managed = userRepository.findById(owner.getId()).orElseThrow();
 		managed.setPremium(true);
@@ -188,9 +195,29 @@ class GitHubStatsServiceTests {
 				"https://github.com/STATS-SHARED-OWNER/Shared-Repo");
 
 		assertThat(first.githubStats().stars()).isEqualTo(9);
+		assertThat(first.githubStats().watchers()).isEqualTo(3);
 		assertThat(second.githubStats().stars()).isEqualTo(9);
+		assertThat(second.githubStats().watchers()).isEqualTo(3);
 		assertThat(second.githubStats().repository()).isEqualTo("STATS-SHARED-OWNER/Shared-Repo");
 		assertThat(gitHubClient.calls()).isEqualTo(1);
+	}
+
+	@Test
+	void refreshesLegacyCacheRowsMissingWatchersWithoutEtag() {
+		gitHubClient.putOk("stats-legacy-owner/demo", 20, 4, 8, "\"new-etag\"");
+		cache.save(new GitHubRepositoryCache("stats-legacy-owner/demo", 20, 4, null, "\"old-etag\"",
+				Instant.now()));
+
+		GitHubRepositoryStats stats = statsService.statsForUrl("https://github.com/stats-legacy-owner/demo", false);
+
+		assertThat(stats).isNotNull();
+		assertThat(stats.stars()).isEqualTo(20);
+		assertThat(stats.watchers()).isEqualTo(8);
+		assertThat(gitHubClient.calls()).isEqualTo(1);
+		assertThat(gitHubClient.lastEtag("stats-legacy-owner/demo")).isNull();
+		GitHubRepositoryCache row = cache.findById("stats-legacy-owner/demo").orElseThrow();
+		assertThat(row.getWatchers()).isEqualTo(8);
+		assertThat(row.getEtag()).isEqualTo("\"new-etag\"");
 	}
 
 	@Test

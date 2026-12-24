@@ -16,6 +16,30 @@ import type {
 const MAX_IMAGES = 3
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024
 const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
+const GITHUB_REPO_URL_PATTERN =
+  /^https?:\/\/(?:www\.)?github\.com\/([A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)\/([A-Za-z0-9._-]+)\/?$/i
+
+function parseGithubRepoUrl(raw: string): { url: string; error: string | null } {
+  const match = GITHUB_REPO_URL_PATTERN.exec(raw.trim())
+  if (!match) {
+    return {
+      url: '',
+      error: 'Enter a GitHub repository link in the form https://github.com/owner/repo.',
+    }
+  }
+  const owner = match[1]
+  let repo = match[2]
+  if (repo.toLowerCase().endsWith('.git')) {
+    repo = repo.slice(0, -4)
+  }
+  if (!repo || repo === '.' || repo === '..') {
+    return {
+      url: '',
+      error: 'Enter a valid GitHub repository link in the form https://github.com/owner/repo.',
+    }
+  }
+  return { url: `https://github.com/${owner}/${repo}`, error: null }
+}
 
 type PendingImageInput = {
   uri: string
@@ -152,6 +176,11 @@ function ProjectForm({ initial, submitLabel, onSubmit, onCancel }: Props) {
       setError('A GitHub repository URL is required.')
       return
     }
+    const parsedGithub = parseGithubRepoUrl(githubUrl)
+    if (parsedGithub.error) {
+      setError(parsedGithub.error)
+      return
+    }
     if (selectedTags.length < 1 || selectedTags.length > 5) {
       setError('Add between 1 and 5 tags.')
       return
@@ -163,7 +192,7 @@ function ProjectForm({ initial, submitLabel, onSubmit, onCancel }: Props) {
         {
           title: title.trim(),
           description: description.trim(),
-          githubUrl: githubUrl.trim(),
+          githubUrl: parsedGithub.url,
           tags: selectedTags.map((tag) => tag.name),
         },
         { uploads: pendingImages, removals: removedImageIds },
@@ -226,6 +255,9 @@ function ProjectForm({ initial, submitLabel, onSubmit, onCancel }: Props) {
           placeholderTextColor={colors.placeholder}
           style={styles.input}
         />
+        <Text style={styles.imageHint}>
+          Must link directly to a repository page: https://github.com/owner/repo
+        </Text>
       </View>
 
       <View style={styles.field}>
