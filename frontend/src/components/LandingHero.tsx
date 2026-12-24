@@ -60,7 +60,12 @@ function LandingHero({ onSignIn, onExplore, scrollY }: Props) {
           <BrandMark size={compact ? 26 : 32} />
         </View>
 
-        <FadeContent delay={80} duration={900} distance={18} style={styles.copyWrap}>
+        <FadeContent
+          delay={80}
+          duration={900}
+          distance={18}
+          style={[styles.copyWrap, compact && styles.copyWrapCompact]}
+        >
           <Animated.View
             style={[
               styles.copy,
@@ -106,7 +111,7 @@ function LandingHero({ onSignIn, onExplore, scrollY }: Props) {
                 onPress={onSignIn}
                 style={({ pressed }) => [styles.pill, pressed && styles.pillPressed]}
               >
-                <BlurView intensity={28} tint="light" style={StyleSheet.absoluteFill} />
+                <BlurView intensity={18} tint="light" style={StyleSheet.absoluteFill} />
                 <Text style={styles.pillLabel}>Sign in with GitHub</Text>
               </Pressable>
               <Pressable
@@ -114,7 +119,7 @@ function LandingHero({ onSignIn, onExplore, scrollY }: Props) {
                 onPress={onExplore}
                 style={({ pressed }) => [styles.pill, pressed && styles.pillPressed]}
               >
-                <BlurView intensity={28} tint="light" style={StyleSheet.absoluteFill} />
+                <BlurView intensity={18} tint="light" style={StyleSheet.absoluteFill} />
                 <Text style={styles.pillLabel}>Explore student projects</Text>
               </Pressable>
             </View>
@@ -169,11 +174,14 @@ const styles = StyleSheet.create({
   },
   copyWrap: {
     flex: 1,
-    justifyContent: 'center',
+    justifyContent: 'flex-start',
     alignItems: 'center',
     paddingHorizontal: 24,
-    paddingTop: 36,
+    paddingTop: 104,
     paddingBottom: 32,
+  },
+  copyWrapCompact: {
+    paddingTop: 82,
   },
   copy: {
     alignItems: 'center',
@@ -219,8 +227,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 28,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.86)',
-    backgroundColor: 'rgba(255, 255, 255, 0.5)',
+    borderColor: 'rgba(255, 255, 255, 0.58)',
+    backgroundColor: 'rgba(255, 255, 255, 0.22)',
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
@@ -232,7 +240,7 @@ const styles = StyleSheet.create({
   },
   pillPressed: {
     transform: [{ scale: 0.985 }],
-    backgroundColor: 'rgba(255, 255, 255, 0.68)',
+    backgroundColor: 'rgba(255, 255, 255, 0.36)',
   },
   pillLabel: {
     color: colors.ink,

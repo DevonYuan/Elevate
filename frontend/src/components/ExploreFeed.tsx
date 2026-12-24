@@ -3,7 +3,7 @@ import { StyleSheet, Text, TextInput, View } from 'react-native'
 import { searchProjects } from '../api'
 import Button from './Button'
 import FadeContent from './reactbits/FadeContent'
-import PaintingBand from './PaintingBand'
+import SectionBand from './SectionBand'
 import ProjectCard from './ProjectCard'
 import TagPicker from './TagPicker'
 import { colors, fonts, layout } from '../theme'
@@ -95,7 +95,7 @@ function ExploreFeed({ onSelectProject }: Props) {
 
   return (
     <View style={styles.section}>
-      <PaintingBand
+      <SectionBand
         title="Explore projects"
         subtitle="Search by project, description, owner, or optionally filter by tags."
       />
