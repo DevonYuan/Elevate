@@ -43,9 +43,6 @@ class MemberAnalyticsControllerTests {
 	private ProjectActivityService activityService;
 
 	@Autowired
-	private ProjectSupportService supportService;
-
-	@Autowired
 	private InMemoryGitHubClient gitHubClient;
 
 	@BeforeEach
@@ -70,8 +67,6 @@ class MemberAnalyticsControllerTests {
 				"https://github.com/analytics-http-visitor", null);
 		activityService.record(visitor, project.id(), ActivityType.VISIT, "198.51.100.1", "UA");
 		activityService.record(visitor, project.id(), ActivityType.GITHUB_CLICK, "198.51.100.1", "UA");
-		supportService.recordActive(visitor, project.id(), SupportType.STAR);
-		supportService.recordActive(visitor, project.id(), SupportType.WATCH);
 
 		UsernamePasswordAuthenticationToken ownerAuth = new UsernamePasswordAuthenticationToken(
 				String.valueOf(owner.getGithubId()), "n/a", List.of());
@@ -85,8 +80,8 @@ class MemberAnalyticsControllerTests {
 			.andExpect(jsonPath("$.totalStars").value(7))
 			.andExpect(jsonPath("$.totalForks").value(2))
 			.andExpect(jsonPath("$.totalWatchers").value(4))
-			.andExpect(jsonPath("$.supportGiven").value(0))
-			.andExpect(jsonPath("$.supportReceived").value(2))
+			.andExpect(jsonPath("$.supportGiven").doesNotExist())
+			.andExpect(jsonPath("$.supportReceived").doesNotExist())
 			.andExpect(jsonPath("$.projects.length()").value(1))
 			.andExpect(jsonPath("$.projects[0].title").value("Analytics HTTP"))
 			.andExpect(jsonPath("$.projects[0].visits").value(1))

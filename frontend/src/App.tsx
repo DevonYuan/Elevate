@@ -308,21 +308,6 @@ function App() {
                     )}
                   </View>
 
-                  {profile && (
-                    <View style={styles.supportCard}>
-                      <Text style={styles.supportTitle}>Your contribution</Text>
-                      <Text style={styles.supportText}>
-                        Support given: {profile.supportGiven} · Support received:{' '}
-                        {profile.supportReceived}
-                      </Text>
-                      <Text style={styles.supportNote}>
-                        Support counts active GitHub stars and watches given through Elevate,
-                        kept in sync with GitHub. Visits and GitHub link clicks are measured
-                        separately as on-platform activity.
-                      </Text>
-                    </View>
-                  )}
-
                   {profileError && <Text style={styles.formError}>{profileError}</Text>}
                   {actionError && <Text style={styles.formError}>{actionError}</Text>}
                   {!profile && !profileError && <Text style={styles.muted}>Loading your profile…</Text>}
@@ -570,32 +555,6 @@ const styles = StyleSheet.create({
   formError: {
     color: colors.danger,
     fontSize: 14.4,
-  },
-  supportCard: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 12,
-    backgroundColor: colors.surface,
-    paddingVertical: 14,
-    paddingHorizontal: 18,
-    gap: 4,
-  },
-  supportTitle: {
-    color: colors.muted,
-    fontSize: 11.5,
-    fontWeight: '600',
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
-  },
-  supportText: {
-    color: colors.text,
-    fontSize: 14.4,
-    fontWeight: '500',
-  },
-  supportNote: {
-    color: colors.muted,
-    fontSize: 12.5,
-    lineHeight: 18,
   },
   limitNote: {
     color: colors.muted,

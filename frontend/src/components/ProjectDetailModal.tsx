@@ -72,7 +72,7 @@ function supportErrorMessage(err: ApiError, action: SupportAction): string {
     case 404:
       return 'This GitHub repository could not be found or your GitHub authorization does not have access to it.'
     case 429:
-      return 'Too many support updates. Please try again in a minute.'
+      return 'Too many GitHub updates. Please try again in a minute.'
     default:
       return err.message
   }
@@ -117,8 +117,7 @@ function ProjectDetailModal({ project, onClose, signedIn = false }: Props) {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [project, onClose])
 
-  // Signed-in viewers see whether they have starred/watched the repository. The
-  // backend also reconciles existing in-app support with this GitHub status.
+  // Signed-in viewers see whether they have starred/watched the repository on GitHub.
   useEffect(() => {
     if (!signedIn || !project) return
     let cancelled = false

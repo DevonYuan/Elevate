@@ -2,8 +2,6 @@ package com.elevate.backend.project;
 
 import com.elevate.backend.auth.CurrentUserProvider;
 import com.elevate.backend.auth.GitHubAccessTokenProvider;
-import com.elevate.backend.community.ProjectSupportService;
-import com.elevate.backend.community.SupportType;
 import com.elevate.backend.config.RateLimiter;
 import com.elevate.backend.integration.GitHubStarService;
 import com.elevate.backend.integration.GitHubStarStatusResponse;
@@ -47,8 +45,6 @@ public class ProjectController {
 
 	private final GitHubAccessTokenProvider accessTokens;
 
-	private final ProjectSupportService support;
-
 	private final int refreshRequestsPerHour;
 
 	private final int starStatusRequestsPerMinute;
@@ -58,7 +54,7 @@ public class ProjectController {
 	private final int watchRequestsPerMinute;
 
 	public ProjectController(ProjectService projects, CurrentUserProvider currentUser, RateLimiter rateLimiter,
-			GitHubStarService githubStars, GitHubAccessTokenProvider accessTokens, ProjectSupportService support,
+			GitHubStarService githubStars, GitHubAccessTokenProvider accessTokens,
 			@Value("${app.rate-limit.github-refresh-per-hour:30}") int refreshRequestsPerHour,
 			@Value("${app.rate-limit.github-star-status-per-minute:30}") int starStatusRequestsPerMinute,
 			@Value("${app.rate-limit.github-star-per-minute:30}") int starRequestsPerMinute,
@@ -68,7 +64,6 @@ public class ProjectController {
 		this.rateLimiter = rateLimiter;
 		this.githubStars = githubStars;
 		this.accessTokens = accessTokens;
-		this.support = support;
 		this.refreshRequestsPerHour = refreshRequestsPerHour;
 		this.starStatusRequestsPerMinute = starStatusRequestsPerMinute;
 		this.starRequestsPerMinute = starRequestsPerMinute;
@@ -151,9 +146,8 @@ public class ProjectController {
 	}
 
 	/**
-	 * Star and watch status for the signed-in member. Also reconciles existing
-	 * support records with GitHub (for example after an external unstar/unwatch)
-	 * without creating new support records.
+	 * Current star and watch status for the signed-in member on this project's
+	 * GitHub repository.
 	 */
 	@GetMapping("/{id}/github/support-status")
 	public GitHubSupportStatusResponse supportStatus(@PathVariable UUID id, Authentication authentication,
@@ -165,15 +159,7 @@ public class ProjectController {
 					"Too many GitHub status requests. Please try again later.");
 		}
 		String githubUrl = projects.githubUrlFor(id);
-		GitHubSupportStatusResponse status = githubStars.supportStatus(githubUrl,
-				accessTokens.accessToken(authentication, httpRequest));
-		if (status.starred() != null) {
-			support.reconcile(user, id, SupportType.STAR, status.starred());
-		}
-		if (status.watching() != null) {
-			support.reconcile(user, id, SupportType.WATCH, status.watching());
-		}
-		return status;
+		return githubStars.supportStatus(githubUrl, accessTokens.accessToken(authentication, httpRequest));
 	}
 
 	/**
@@ -224,15 +210,7 @@ public class ProjectController {
 		}
 		String githubUrl = projects.githubUrlFor(id);
 		String accessToken = accessTokens.accessToken(authentication, httpRequest);
-		GitHubStarStatusResponse response = starred ? githubStars.star(githubUrl, accessToken)
-				: githubStars.unstar(githubUrl, accessToken);
-		if (starred) {
-			support.recordActive(user, id, SupportType.STAR);
-		}
-		else {
-			support.deactivate(user, id, SupportType.STAR);
-		}
-		return response;
+		return starred ? githubStars.star(githubUrl, accessToken) : githubStars.unstar(githubUrl, accessToken);
 	}
 
 	private GitHubWatchStatusResponse updateWatch(UUID id, Authentication authentication,
@@ -245,15 +223,7 @@ public class ProjectController {
 		}
 		String githubUrl = projects.githubUrlFor(id);
 		String accessToken = accessTokens.accessToken(authentication, httpRequest);
-		GitHubWatchStatusResponse response = watching ? githubStars.watch(githubUrl, accessToken)
-				: githubStars.unwatch(githubUrl, accessToken);
-		if (watching) {
-			support.recordActive(user, id, SupportType.WATCH);
-		}
-		else {
-			support.deactivate(user, id, SupportType.WATCH);
-		}
-		return response;
+		return watching ? githubStars.watch(githubUrl, accessToken) : githubStars.unwatch(githubUrl, accessToken);
 	}
 
 }

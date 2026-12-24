@@ -114,8 +114,6 @@ function AnalyticsPanel({ initialDays = DEFAULT_DAYS }: Props) {
 
   const summaryCards = data
     ? [
-        { label: 'Support given', value: data.supportGiven },
-        { label: 'Support received', value: data.supportReceived },
         { label: 'Visits (all time)', value: data.totalVisits },
         { label: 'GitHub clicks (all time)', value: data.totalGithubClicks },
         { label: 'GitHub stars', value: data.totalStars },
@@ -129,9 +127,8 @@ function AnalyticsPanel({ initialDays = DEFAULT_DAYS }: Props) {
       <View style={styles.header}>
         <Text style={styles.heading}>Your analytics</Text>
         <Text style={styles.subtitle}>
-          Support counts verified GitHub stars and watches given through Elevate. On-platform
-          activity (deduplicated visits and GitHub link clicks) and external GitHub repository
-          stats are shown separately.
+          On-platform activity (deduplicated visits and GitHub link clicks) and external GitHub
+          repository stats (stars, forks and watchers received) are shown separately.
         </Text>
       </View>
 

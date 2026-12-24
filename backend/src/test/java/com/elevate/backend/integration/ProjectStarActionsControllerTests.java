@@ -2,9 +2,6 @@ package com.elevate.backend.integration;
 
 import com.elevate.backend.InMemoryGitHubClient;
 import com.elevate.backend.TestcontainersConfiguration;
-import com.elevate.backend.community.ProjectSupportService;
-import com.elevate.backend.community.SupportStats;
-import com.elevate.backend.community.SupportType;
 import com.elevate.backend.project.ProjectRequest;
 import com.elevate.backend.project.ProjectResponse;
 import com.elevate.backend.project.ProjectService;
@@ -63,9 +60,6 @@ class ProjectStarActionsControllerTests {
 
 	@Autowired
 	private OAuth2AuthorizedClientRepository authorizedClients;
-
-	@Autowired
-	private ProjectSupportService supportService;
 
 	@BeforeEach
 	void resetClient() {
@@ -138,56 +132,32 @@ class ProjectStarActionsControllerTests {
 	}
 
 	@Test
-	void starAndWatchInAppCreateAndRemoveSupport() throws Exception {
-		User owner = userService.syncGitHubProfile(931010L, "support-owner", "Support Owner",
-				"https://github.com/support-owner", null);
-		User member = userService.syncGitHubProfile(931011L, "support-member", "Support Member",
-				"https://github.com/support-member", null);
+	void watchesAndUnwatchesRepositoryForSignedInMember() throws Exception {
+		User owner = userService.syncGitHubProfile(931010L, "watch-action-owner", "Watch Action Owner",
+				"https://github.com/watch-action-owner", null);
+		User member = userService.syncGitHubProfile(931011L, "watch-action-member", "Watch Action Member",
+				"https://github.com/watch-action-member", null);
 		ProjectResponse project = projectService.create(owner,
-				new ProjectRequest("Support Project", "Description",
-						"https://github.com/support-owner/support-project", List.of("react")));
+				new ProjectRequest("Watch Action Project", "Description",
+						"https://github.com/watch-action-owner/watch-project", List.of("react")));
 		OAuth2AuthenticationToken auth = oauthLogin(member);
-
-		mockMvc.perform(put("/api/projects/{id}/github/star", project.id()).with(authentication(auth)))
-			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.starred").value(true));
-		assertThat(supportService.hasSupport(member, project.id(), SupportType.STAR)).isTrue();
-		assertThat(supportService.supportStatsFor(member.getId())).isEqualTo(new SupportStats(1, 0));
-		assertThat(supportService.supportStatsFor(owner.getId())).isEqualTo(new SupportStats(0, 1));
 
 		mockMvc.perform(put("/api/projects/{id}/github/watch", project.id()).with(authentication(auth)))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.watching").value(true));
-		assertThat(supportService.hasSupport(member, project.id(), SupportType.WATCH)).isTrue();
-		assertThat(supportService.supportStatsFor(member.getId())).isEqualTo(new SupportStats(2, 0));
-		assertThat(supportService.supportStatsFor(owner.getId())).isEqualTo(new SupportStats(0, 2));
-
-		// Repeating an already active support action is idempotent.
-		mockMvc.perform(put("/api/projects/{id}/github/star", project.id()).with(authentication(auth)))
-			.andExpect(status().isOk());
-		assertThat(supportService.supportStatsFor(owner.getId())).isEqualTo(new SupportStats(0, 2));
-
-		mockMvc.perform(delete("/api/projects/{id}/github/star", project.id()).with(authentication(auth)))
-			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.starred").value(false));
-		assertThat(supportService.hasSupport(member, project.id(), SupportType.STAR)).isFalse();
-		assertThat(supportService.supportStatsFor(owner.getId())).isEqualTo(new SupportStats(0, 1));
+		assertThat(gitHubClient.lastWatchMutationAccessToken("watch-action-owner/watch-project"))
+			.isEqualTo("user-token");
+		assertThat(gitHubClient.watchMutations()).containsExactly("watch:watch-action-owner/watch-project");
 
 		mockMvc.perform(delete("/api/projects/{id}/github/watch", project.id()).with(authentication(auth)))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.watching").value(false));
-		assertThat(supportService.hasSupport(member, project.id(), SupportType.WATCH)).isFalse();
-		assertThat(supportService.supportStatsFor(owner.getId())).isEqualTo(new SupportStats(0, 0));
-
-		// Owners cannot give support to their own projects.
-		OAuth2AuthenticationToken ownerAuth = oauthLogin(owner);
-		mockMvc.perform(put("/api/projects/{id}/github/star", project.id()).with(authentication(ownerAuth)))
-			.andExpect(status().isOk());
-		assertThat(supportService.supportStatsFor(owner.getId())).isEqualTo(new SupportStats(0, 0));
+		assertThat(gitHubClient.watchMutations()).containsExactly("watch:watch-action-owner/watch-project",
+				"unwatch:watch-action-owner/watch-project");
 	}
 
 	@Test
-	void supportStatusReportsAndReconcilesExistingSupport() throws Exception {
+	void supportStatusReportsStarAndWatchState() throws Exception {
 		User owner = userService.syncGitHubProfile(931012L, "support-status-owner", "Support Status Owner",
 				"https://github.com/support-status-owner", null);
 		User member = userService.syncGitHubProfile(931013L, "support-status-member", "Support Status Member",
@@ -200,19 +170,11 @@ class ProjectStarActionsControllerTests {
 		gitHubClient.putStarStatus("support-status-owner/demo", GitHubClient.StarStatus.STARRED);
 		gitHubClient.putWatchStatus("support-status-owner/demo", GitHubClient.WatchStatus.WATCHING);
 
-		// External stars/watches alone must not create Elevate support.
 		mockMvc.perform(get("/api/projects/{id}/github/support-status", project.id()).with(authentication(auth)))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.starred").value(true))
 			.andExpect(jsonPath("$.watching").value(true));
-		assertThat(supportService.supportStatsFor(owner.getId())).isEqualTo(new SupportStats(0, 0));
-		assertThat(supportService.supportStatsFor(member.getId())).isEqualTo(new SupportStats(0, 0));
 		assertThat(gitHubClient.lastWatchStatusAccessToken("support-status-owner/demo")).isEqualTo("user-token");
-
-		// Support given through the app counts until GitHub reports it is gone.
-		supportService.recordActive(member, project.id(), SupportType.STAR);
-		supportService.recordActive(member, project.id(), SupportType.WATCH);
-		assertThat(supportService.supportStatsFor(owner.getId())).isEqualTo(new SupportStats(0, 2));
 
 		gitHubClient.putStarStatus("support-status-owner/demo", GitHubClient.StarStatus.NOT_STARRED);
 		gitHubClient.putWatchStatus("support-status-owner/demo", GitHubClient.WatchStatus.NOT_WATCHING);
@@ -220,8 +182,6 @@ class ProjectStarActionsControllerTests {
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.starred").value(false))
 			.andExpect(jsonPath("$.watching").value(false));
-		assertThat(supportService.supportStatsFor(owner.getId())).isEqualTo(new SupportStats(0, 0));
-		assertThat(supportService.supportStatsFor(member.getId())).isEqualTo(new SupportStats(0, 0));
 	}
 
 	@Test

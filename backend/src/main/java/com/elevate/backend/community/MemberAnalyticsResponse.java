@@ -9,9 +9,8 @@ import java.util.UUID;
  * projects. All-time totals are shown for each project; the daily series covers
  * the requested window.
  */
-public record MemberAnalyticsResponse(UUID userId, long supportGiven, long supportReceived, long totalVisits,
-		long totalGithubClicks, long totalStars, long totalForks, long totalWatchers, int days,
-		List<DailyActivity> daily, List<ProjectAnalytics> projects) {
+public record MemberAnalyticsResponse(UUID userId, long totalVisits, long totalGithubClicks, long totalStars,
+		long totalForks, long totalWatchers, int days, List<DailyActivity> daily, List<ProjectAnalytics> projects) {
 
 	public record DailyActivity(String date, long visits, long githubClicks) {
 	}

@@ -2,9 +2,6 @@ package com.elevate.backend.integration;
 
 import com.elevate.backend.InMemoryGitHubClient;
 import com.elevate.backend.TestcontainersConfiguration;
-import com.elevate.backend.community.ProjectSupportService;
-import com.elevate.backend.community.SupportStats;
-import com.elevate.backend.community.SupportType;
 import com.elevate.backend.project.ProjectRequest;
 import com.elevate.backend.project.ProjectResponse;
 import com.elevate.backend.project.ProjectService;
@@ -37,9 +34,6 @@ class GitHubWebhookControllerTests {
 
 	@Autowired
 	private MockMvc mockMvc;
-
-	@Autowired
-	private ProjectSupportService supportService;
 
 	@Autowired
 	private ProjectService projectService;
@@ -105,60 +99,29 @@ class GitHubWebhookControllerTests {
 	}
 
 	@Test
-	void starWebhookDeactivatesAndReactivatesExistingAppSupport() throws Exception {
-		User owner = newUser(941001L, "webhook-star-owner");
-		User member = newUser(941002L, "webhook-star-member");
-		ProjectResponse project = newProject(owner, "demo");
-		String repository = "webhook-star-owner/demo";
-		supportService.recordActive(member, project.id(), SupportType.STAR);
-		supportService.recordActive(member, project.id(), SupportType.WATCH);
-
-		mockMvc.perform(signedPost("star", starPayload("deleted", repository, member.getGithubId())))
-			.andExpect(status().isOk());
-		assertThat(supportService.hasSupport(member, project.id(), SupportType.STAR)).isFalse();
-		assertThat(supportService.hasSupport(member, project.id(), SupportType.WATCH)).isTrue();
-		assertThat(supportService.supportStatsFor(owner.getId())).isEqualTo(new SupportStats(0, 1));
-
-		mockMvc.perform(signedPost("star", starPayload("created", repository, member.getGithubId())))
-			.andExpect(status().isOk());
-		assertThat(supportService.hasSupport(member, project.id(), SupportType.STAR)).isTrue();
-		assertThat(supportService.supportStatsFor(owner.getId())).isEqualTo(new SupportStats(0, 2));
-	}
-
-	@Test
-	void watchWebhookStartsExistingWatchSupport() throws Exception {
-		User owner = newUser(941003L, "webhook-watch-owner");
-		User member = newUser(941004L, "webhook-watch-member");
-		ProjectResponse project = newProject(owner, "demo");
-		String repository = "webhook-watch-owner/demo";
-		supportService.recordActive(member, project.id(), SupportType.WATCH);
-		supportService.deactivate(member, project.id(), SupportType.WATCH);
-		assertThat(supportService.supportStatsFor(owner.getId())).isEqualTo(SupportStats.EMPTY);
-
-		mockMvc.perform(signedPost("watch", watchPayload("started", repository, member.getGithubId())))
-			.andExpect(status().isOk());
-		assertThat(supportService.hasSupport(member, project.id(), SupportType.WATCH)).isTrue();
-		assertThat(supportService.supportStatsFor(owner.getId())).isEqualTo(new SupportStats(0, 1));
-	}
-
-	@Test
-	void ignoresExternalSupportForMembersWithoutAppSupport() throws Exception {
-		User owner = newUser(941005L, "webhook-external-owner");
-		User member = newUser(941006L, "webhook-external-member");
+	void ignoresNonStarAndWatchEvents() throws Exception {
+		gitHubClient.putOk("webhook-other-owner/demo", 3, 1, 2, "\"etag\"");
+		User owner = newUser(941005L, "webhook-other-owner");
 		newProject(owner, "demo");
+		assertThat(cache.findById("webhook-other-owner/demo")).isPresent();
 
-		mockMvc.perform(signedPost("star", starPayload("created", "webhook-external-owner/demo",
-				member.getGithubId())))
-			.andExpect(status().isOk());
-		mockMvc.perform(signedPost("watch", watchPayload("started", "webhook-external-owner/demo",
-				member.getGithubId())))
-			.andExpect(status().isOk());
-		mockMvc.perform(signedPost("star", starPayload("created", "webhook-external-owner/demo", 999999L)))
-			.andExpect(status().isOk());
 		mockMvc.perform(signedPost("push", "{\"ref\":\"refs/heads/main\"}")).andExpect(status().isOk());
 
-		assertThat(supportService.supportStatsFor(owner.getId())).isEqualTo(SupportStats.EMPTY);
-		assertThat(supportService.supportStatsFor(member.getId())).isEqualTo(SupportStats.EMPTY);
+		assertThat(cache.findById("webhook-other-owner/demo")).isPresent();
+	}
+
+	@Test
+	void evictsCachedRepositoryStatsOnStarAndWatchEvents() throws Exception {
+		gitHubClient.putOk("webhook-watch-cache-owner/demo", 3, 1, 2, "\"etag\"");
+		User watchOwner = newUser(941006L, "webhook-watch-cache-owner");
+		newProject(watchOwner, "demo");
+		assertThat(cache.findById("webhook-watch-cache-owner/demo")).isPresent();
+
+		mockMvc.perform(signedPost("watch", watchPayload("started", "webhook-watch-cache-owner/demo",
+				watchOwner.getGithubId())))
+			.andExpect(status().isOk());
+
+		assertThat(cache.findById("webhook-watch-cache-owner/demo")).isEmpty();
 	}
 
 	@Test

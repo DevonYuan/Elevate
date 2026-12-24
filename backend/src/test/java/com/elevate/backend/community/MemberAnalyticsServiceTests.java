@@ -36,9 +36,6 @@ class MemberAnalyticsServiceTests {
 	private ProjectActivityService activityService;
 
 	@Autowired
-	private ProjectSupportService supportService;
-
-	@Autowired
 	private ProjectActivityRepository activityRepository;
 
 	@Autowired
@@ -84,8 +81,6 @@ class MemberAnalyticsServiceTests {
 		ProjectResponse second = newProject(managed, "Analytics Two", "project-two");
 
 		User visitor = newUser(930002L, "analytics-visitor");
-		supportService.recordActive(visitor, first.id(), SupportType.STAR);
-		supportService.recordActive(visitor, first.id(), SupportType.WATCH);
 		// Anonymous activity inserts for controlled timestamps.
 		LocalDate today = LocalDate.now(ZoneOffset.UTC);
 		activityService.record(visitor, first.id(), ActivityType.VISIT, "198.51.100.1", "UA");
@@ -121,8 +116,6 @@ class MemberAnalyticsServiceTests {
 		assertThat(analytics.totalStars()).isEqualTo(12);
 		assertThat(analytics.totalForks()).isEqualTo(3);
 		assertThat(analytics.totalWatchers()).isEqualTo(5);
-		assertThat(analytics.supportGiven()).isZero();
-		assertThat(analytics.supportReceived()).isEqualTo(2);
 
 		assertThat(analytics.projects()).hasSize(2);
 		MemberAnalyticsResponse.ProjectAnalytics firstAnalytics = analytics.projects()

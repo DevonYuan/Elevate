@@ -74,8 +74,6 @@ export type Project = {
 
 export type UserProfile = User & {
   projects: Project[]
-  supportGiven: number
-  supportReceived: number
 }
 
 export type DailyActivity = {
@@ -97,8 +95,6 @@ export type ProjectAnalytics = {
 
 export type MemberAnalytics = {
   userId: string
-  supportGiven: number
-  supportReceived: number
   totalVisits: number
   totalGithubClicks: number
   totalStars: number

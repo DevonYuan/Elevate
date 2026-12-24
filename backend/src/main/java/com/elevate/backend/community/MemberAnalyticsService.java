@@ -30,14 +30,10 @@ public class MemberAnalyticsService {
 
 	private final ProjectActivityRepository activities;
 
-	private final ProjectSupportService supportService;
-
 	private final ProjectService projects;
 
-	public MemberAnalyticsService(ProjectActivityRepository activities, ProjectSupportService supportService,
-			ProjectService projects) {
+	public MemberAnalyticsService(ProjectActivityRepository activities, ProjectService projects) {
 		this.activities = activities;
-		this.supportService = supportService;
 		this.projects = projects;
 	}
 
@@ -97,10 +93,8 @@ public class MemberAnalyticsService {
 			daily.add(new MemberAnalyticsResponse.DailyActivity(day.toString(), counts[0], counts[1]));
 		}
 
-		SupportStats support = supportService.supportStatsFor(user.getId());
-		return new MemberAnalyticsResponse(user.getId(), support.supportGiven(), support.supportReceived(),
-				totalVisits, totalGithubClicks, totalStars, totalForks, totalWatchers, days, daily,
-				projectAnalytics);
+		return new MemberAnalyticsResponse(user.getId(), totalVisits, totalGithubClicks, totalStars, totalForks,
+				totalWatchers, days, daily, projectAnalytics);
 	}
 
 }

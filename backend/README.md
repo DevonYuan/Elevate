@@ -31,7 +31,7 @@ To run against Supabase instead, copy `.env.example` to `.env` and fill in the v
 
 Sign-in, starring and watching use a GitHub **OAuth App**. In the OAuth App settings, set the homepage URL to `http://localhost:8081/` and the callback URL to `http://localhost:8080/login/oauth2/code/github`, then set `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` in `.env`. Sign-in requests the `read:user`, `notifications` and `public_repo` scopes: `notifications` is required to watch/unwatch repositories and `public_repo` is required to star/unstar public repositories. Members must sign out and sign back in after scopes change so their GitHub access token is re-issued with the new scopes.
 
-To sync support with GitHub, create and install a GitHub **App** (separate from the OAuth App), enable webhooks with URL `https://<backend-host>/api/webhooks/github` (use Smee or ngrok for local development), subscribe to **Star** and **Watch** events (requires the **Metadata** repository read permission), install the app on the listed repositories, and set `GITHUB_WEBHOOK_SECRET` to the same webhook secret.
+To refresh cached star/watcher counts from GitHub webhooks, create and install a GitHub **App** (separate from the OAuth App), enable webhooks with URL `https://<backend-host>/api/webhooks/github` (use Smee or ngrok for local development), subscribe to **Star** and **Watch** events (requires the **Metadata** repository read permission), install the app on the listed repositories, and set `GITHUB_WEBHOOK_SECRET` to the same webhook secret.
 
 - Sign in: `GET /oauth2/authorization/github`
 - Current user: `GET /api/auth/me`
@@ -48,12 +48,12 @@ To sync support with GitHub, create and install a GitHub **App** (separate from 
 - `DELETE /api/projects/{id}/images/{imageId}` – delete an image (owner only)
 - `POST /api/projects/{id}/github/refresh` – force-refresh cached GitHub stats and return the updated project (authenticated; rate-limited per member)
 - `GET /api/projects/{id}/github/star-status` – whether the signed-in member has starred the project's GitHub repo (authenticated; `{"starred": true|false|null}`; rate-limited per member)
-- `GET /api/projects/{id}/github/support-status` – combined star and watch status (authenticated; `{"starred": true|false|null, "watching": true|false|null}`); reconciles existing support rows with GitHub
+- `GET /api/projects/{id}/github/support-status` – combined star and watch status from GitHub (authenticated; `{"starred": true|false|null, "watching": true|false|null}`)
 - `PUT /api/projects/{id}/github/star` – star the project's GitHub repo for the signed-in member using their OAuth token (authenticated; `{"starred": true}`; rate-limited per member)
 - `DELETE /api/projects/{id}/github/star` – remove the signed-in member's star from the project's GitHub repo (authenticated; `{"starred": false}`; rate-limited per member)
 - `PUT /api/projects/{id}/github/watch` – watch the project's GitHub repo for the signed-in member (authenticated; `{"watching": true}`; rate-limited per member)
 - `DELETE /api/projects/{id}/github/watch` – stop watching the project's GitHub repo (authenticated; `{"watching": false}`; rate-limited per member)
-- `POST /api/webhooks/github` – GitHub App webhook for `star` and `watch` events (public; requires valid `X-Hub-Signature-256` with `GITHUB_WEBHOOK_SECRET`); updates existing app-created support rows and evicts cached repository stats
+- `POST /api/webhooks/github` – GitHub App webhook for `star` and `watch` events (public; requires valid `X-Hub-Signature-256` with `GITHUB_WEBHOOK_SECRET`); evicts cached repository stats so GitHub star/watcher counts refresh
 - `GET /api/me/analytics?days=14` – personal analytics for the signed-in member (authenticated; `days` 1–90, default 14)
 - `GET /api/users/{githubLogin}` – public profile with projects (public)
 - `GET /api/tags?q=&facet=&limit=` – search predefined tags (public; `limit` max 50)
@@ -64,28 +64,28 @@ On-platform activity is measured separately from external metrics such as GitHub
 
 - `POST /api/projects/{id}/activity` – record a `VISIT` or `GITHUB_CLICK` (public; signed-in or anonymous; body `{"type":"VISIT"}`). Returns `{ "visits", "githubClicks" }`.
 - Project responses include `activity: { visits, githubClicks }`.
-- `GET /api/users/{githubLogin}` includes `supportGiven` and `supportReceived`, which now count verified GitHub support (active stars and watches given through Elevate), not visits or clicks.
+- `GET /api/users/{githubLogin}` returns the member's profile and projects with cached GitHub stats (no separate support counts).
 
 Duplicate prevention: at most one visit and one GitHub click per viewer, project and UTC day. Signed-in viewers are identified by account; anonymous viewers by a salted HMAC hash of IP + user agent (`ACTIVITY_HASH_SALT` in `.env`; a local default is used when unset). Owners' own activity is not recorded. Activity rows are stored in `project_activity` (migration `V9`) and deleted with their project.
 
-## Verified GitHub support and webhooks
+## GitHub stars, watchers and webhooks
 
-`project_support` (migration `V12`) stores `STAR` and `WATCH` support per project/member/type with an active flag and lower-cased `repository_full_name`.
+Stars and watches are applied directly on GitHub, and counts come from GitHub's repository stats (the old `project_support` table was dropped in migration `V13`).
 
-- Only in-app star/watch actions create support rows; owners cannot support their own projects, and repeated actions are idempotent.
-- GitHub webhooks (`POST /api/webhooks/github`) verify `X-Hub-Signature-256` using `GITHUB_WEBHOOK_SECRET` and handle `star` (`created`/`deleted`) and `watch` (`started`, plus `stopped`/`deleted` if delivered) events. They update only existing app-created support rows for the matching GitHub user ID and repository, never create new support, and evict cached repository stats. `ping` deliveries are accepted.
-- `GET /api/projects/{id}/github/support-status` reconciles existing support rows with live GitHub status without creating support (covers external unstar/unwatch; GitHub does not send an unwatch webhook).
+- In-app star/watch actions (`PUT`/`DELETE /api/projects/{id}/github/star`, `PUT`/`DELETE /api/projects/{id}/github/watch`) call GitHub with the member's OAuth App token; no separate support ledger is kept. Starring or watching your own repository counts on GitHub as both given and received, as GitHub reports it.
+- GitHub webhooks (`POST /api/webhooks/github`) verify `X-Hub-Signature-256` using `GITHUB_WEBHOOK_SECRET` and handle `star` and `watch` events by evicting cached repository stats so the next read refreshes GitHub's star/watcher counts. `ping` deliveries are accepted.
+- `GET /api/projects/{id}/github/support-status` returns the signed-in member's current star and watch status from GitHub.
 - GitHub App setup: install the app on project repositories, subscribe to **Star** and **Watch** events, and forward webhooks (Smee/ngrok locally) to `/api/webhooks/github`.
 
 ## Personal analytics
 
-`GET /api/me/analytics?days=14` (authenticated) returns the signed-in member's analytics: `supportGiven`, `supportReceived`, all-time totals (`totalVisits`, `totalGithubClicks`, `totalStars`, `totalForks`, `totalWatchers`), a `daily` series of `{ date, visits, githubClicks }` for the requested UTC-day window (1–90 days, default 14, clamped), and a `projects` breakdown with visits, GitHub clicks and cached GitHub stats (`stars`/`forks`/`watchers` are `null` when unavailable).
+`GET /api/me/analytics?days=14` (authenticated) returns the signed-in member's analytics: all-time totals (`totalVisits`, `totalGithubClicks`, `totalStars`, `totalForks`, `totalWatchers`), a `daily` series of `{ date, visits, githubClicks }` for the requested UTC-day window (1–90 days, default 14, clamped), and a `projects` breakdown with visits, GitHub clicks and cached GitHub stats (`stars`/`forks`/`watchers` are `null` when unavailable).
 
 ## Security, rate limits and moderation
 
 - Rate limiting uses an in-memory fixed-window `RateLimiter`: `app.rate-limit.activity-per-minute` (default 60, per client IP, `0` disables) for `POST /api/projects/{id}/activity`, `app.rate-limit.github-refresh-per-hour` (default 30, per member, `0` disables) for `POST /api/projects/{id}/github/refresh`, `app.rate-limit.github-star-status-per-minute` (default 30, per member, `0` disables) for `GET /api/projects/{id}/github/star-status` and `support-status`, `app.rate-limit.github-star-per-minute` (default 30, per member, `0` disables) for `PUT`/`DELETE /api/projects/{id}/github/star`, and `app.rate-limit.github-watch-per-minute` (default 30, per member, `0` disables) for `PUT`/`DELETE /api/projects/{id}/github/watch`. Exceeding a limit returns `429 Too Many Requests`.
 - `ProjectContentModeration` rejects project titles/descriptions with blocked abusive terms (zero-width characters are stripped first), 12+ repeated identical characters, control characters, or more than 3 links (`400 Bad Request`).
-- All mutating endpoints require authentication and ownership checks where applicable (star/watch/support-status only require the member's own OAuth session, not project ownership); the webhook endpoint requires a valid HMAC signature. See `ProjectSecurityTests`, `ProjectActivityRateLimitTests`, `ProjectModerationTests`, `ProjectSupportServiceTests`, `GitHubWebhookControllerTests`, and `MemberAnalyticsServiceTests`.
+- All mutating endpoints require authentication and ownership checks where applicable (star/watch/support-status only require the member's own OAuth session, not project ownership); the webhook endpoint requires a valid HMAC signature. See `ProjectSecurityTests`, `ProjectActivityRateLimitTests`, `ProjectModerationTests`, `GitHubWebhookControllerTests`, and `MemberAnalyticsServiceTests`.
 
 ## GitHub repository statistics
 
@@ -94,10 +94,10 @@ Public repository stats (stars, forks and watchers) are fetched from `GET https:
 - Project responses include `githubStats: { repository, stars, forks, watchers, fetchedAt }` (`null` when unavailable).
 - `POST /api/projects/{id}/github/refresh` (authenticated) bypasses the cache TTL for one project and returns the updated project.
 - `GET /api/projects/{id}/github/star-status` (authenticated) checks whether the signed-in member has starred the repository via `GET /user/starred/{owner}/{repo}` using their OAuth access token (`true` = 204, `false` = 404, `null` = unavailable/error).
-- `GET /api/projects/{id}/github/support-status` (authenticated) returns both star and watch status and reconciles existing app-created support rows with GitHub.
+- `GET /api/projects/{id}/github/support-status` (authenticated) returns both star and watch status from GitHub.
 - `PUT /api/projects/{id}/github/star` (authenticated) stars the repository via `PUT /user/starred/{owner}/{repo}` (`{"starred": true}`); `DELETE /api/projects/{id}/github/star` unstars it (`{"starred": false}`). Requires the `public_repo` OAuth scope.
 - `PUT /api/projects/{id}/github/watch` (authenticated) watches the repository and `DELETE` unwatches it. Watch status and updates use GitHub's GraphQL `viewerSubscription` / `updateSubscription` (state `SUBSCRIBED`/`UNSUBSCRIBED`) with the member's GitHub OAuth App access token. Requires the `notifications` OAuth scope; GitHub App user tokens cannot change watch state, and the REST `/repos/{owner}/{repo}/subscription` endpoints are not used.
-- Star/watch GitHub failures map to `401` (token unavailable/expired), `403` (GitHub refusal/missing OAuth scope), `404` (project or repository not found or the authorization lacks access — GitHub returns 404 for starring without `public_repo`), and `502` (GitHub unavailable). In-app star/watch success updates the member's active support; only active support counts in `supportGiven`/`supportReceived`.
+- Star/watch GitHub failures map to `401` (token unavailable/expired), `403` (GitHub refusal/missing OAuth scope), `404` (project or repository not found or the authorization lacks access — GitHub returns 404 for starring without `public_repo`), and `502` (GitHub unavailable).
 - Cached rows are refreshed after `GITHUB_STATS_TTL` (default `PT10M`) using ETag conditional requests; refreshes run concurrently on virtual threads. GitHub failures fall back to stale cached values, and a 404 is cached as unavailable until the TTL expires. Star/watch webhooks evict cached rows for that repository.
 - Optional `.env` settings: `GITHUB_API_TOKEN` (raises the GitHub rate limit from 60/h to 5000/h), `GITHUB_WEBHOOK_SECRET`, `GITHUB_STATS_TTL`, `GITHUB_API_BASE_URL` (default `https://api.github.com`), `GITHUB_CONNECT_TIMEOUT` (`PT2S`), `GITHUB_READ_TIMEOUT` (`PT3S`), `GITHUB_STAR_STATUS_RATE_LIMIT_PER_MINUTE` (default 30, `0` disables), `GITHUB_STAR_RATE_LIMIT_PER_MINUTE` (default 30, `0` disables), `GITHUB_WATCH_RATE_LIMIT_PER_MINUTE` (default 30, `0` disables).
 
