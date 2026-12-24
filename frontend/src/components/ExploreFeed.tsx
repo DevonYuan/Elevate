@@ -2,9 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { StyleSheet, Text, TextInput, View } from 'react-native'
 import { searchProjects } from '../api'
 import Button from './Button'
+import FadeContent from './reactbits/FadeContent'
+import PaintingBand from './PaintingBand'
 import ProjectCard from './ProjectCard'
 import TagPicker from './TagPicker'
-import { colors } from '../theme'
+import { colors, fonts, layout } from '../theme'
 import type { Project, Tag } from '../types'
 
 const PAGE_SIZE = 10
@@ -92,129 +94,156 @@ function ExploreFeed({ onSelectProject }: Props) {
   }
 
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.heading}>Explore projects</Text>
-        <Text style={styles.subtitle}>
-          Search by project, description, owner, or optionally filter by tags.
-        </Text>
-      </View>
-
-      <TextInput
-        value={query}
-        onChangeText={setQuery}
-        placeholder="Search projects…"
-        placeholderTextColor={colors.placeholder}
-        autoCapitalize="none"
-        autoCorrect={false}
-        style={styles.input}
+    <View style={styles.section}>
+      <PaintingBand
+        title="Explore projects"
+        subtitle="Search by project, description, owner, or optionally filter by tags."
       />
 
-      <TagPicker
-        selected={selectedTags}
-        onChange={setSelectedTags}
-        placeholder="Filter by tags (optional — e.g. React, Python, machine learning)"
-        hint={
-          selectedTags.length > 0
-            ? `${selectedTags.length} selected — projects must match every selected tag`
-            : 'Tags are optional — no tag filter is applied'
-        }
-      />
-
-      {hasFilters && <Button label="Clear filters" variant="secondary" onPress={clearFilters} />}
-
-      {!loading && !error && (
-        <Text style={styles.count}>
-          {total === 0 ? 'No matching projects' : `${total} project${total === 1 ? '' : 's'}`}
-        </Text>
-      )}
-
-      {loading && <Text style={styles.message}>Loading projects…</Text>}
-
-      {error && (
-        <View style={styles.errorBox}>
-          <Text style={styles.error}>{error}</Text>
-          <Button
-            label="Try again"
-            variant="secondary"
-            onPress={() => setReloadKey((key) => key + 1)}
-          />
+      <View style={styles.inner}>
+        <View style={styles.fields}>
+          <View style={styles.field}>
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              placeholder="Search projects…"
+              placeholderTextColor={colors.placeholder}
+              autoCapitalize="none"
+              autoCorrect={false}
+              style={styles.input}
+            />
+          </View>
+          <View style={styles.field}>
+            <TagPicker
+              selected={selectedTags}
+              onChange={setSelectedTags}
+              placeholder="Filter by tags (optional)"
+              hint={
+                selectedTags.length > 0
+                  ? `${selectedTags.length} selected — projects must match every selected tag`
+                  : 'Tags are optional. No tag filter is applied.'
+              }
+            />
+          </View>
         </View>
-      )}
 
-      {!loading && !error && items.length === 0 && (
-        <View style={styles.emptyState}>
-          <Text style={styles.emptyText}>
-            {hasFilters ? 'No projects match these filters yet.' : 'No projects have been shared yet.'}
-          </Text>
-          {hasFilters && (
-            <Text style={styles.emptySubtext}>
-              Try a different search or remove a tag filter.
+        <View style={styles.metaRow}>
+          {!loading && !error && (
+            <Text style={styles.count}>
+              {total === 0 ? 'No matching projects' : `${total} project${total === 1 ? '' : 's'}`}
             </Text>
           )}
+          {hasFilters && (
+            <Button label="Clear filters" variant="secondary" onPress={clearFilters} />
+          )}
         </View>
-      )}
 
-      {!loading && items.length > 0 && (
-        <View style={styles.list}>
-          {items.map((project) => (
-            <ProjectCard
-              key={project.id}
-              project={project}
-              showOwner
-              onPress={onSelectProject ? () => onSelectProject(project) : undefined}
+        {loading && <Text style={styles.message}>Loading projects…</Text>}
+
+        {error && (
+          <View style={styles.errorBox}>
+            <Text style={styles.error}>{error}</Text>
+            <Button
+              label="Try again"
+              variant="secondary"
+              onPress={() => setReloadKey((key) => key + 1)}
             />
-          ))}
-        </View>
-      )}
+          </View>
+        )}
 
-      {!loading && hasMore && (
-        <Button
-          label={loadingMore ? 'Loading…' : 'Load more'}
-          variant="secondary"
-          onPress={() => void handleLoadMore()}
-          disabled={loadingMore}
-          style={styles.loadMore}
-        />
-      )}
+        {!loading && !error && items.length === 0 && (
+          <View style={styles.emptyState}>
+            <Text style={styles.emptyText}>
+              {hasFilters
+                ? 'No projects match these filters yet.'
+                : 'No projects have been shared yet.'}
+            </Text>
+            {hasFilters && (
+              <Text style={styles.emptySubtext}>
+                Try a different search or remove a tag filter.
+              </Text>
+            )}
+          </View>
+        )}
+
+        {!loading && items.length > 0 && (
+          <View style={styles.list}>
+            {items.map((project, index) => (
+              <FadeContent key={project.id} delay={Math.min(index * 70, 280)}>
+                <ProjectCard
+                  project={project}
+                  showOwner
+                  onPress={onSelectProject ? () => onSelectProject(project) : undefined}
+                />
+              </FadeContent>
+            ))}
+          </View>
+        )}
+
+        {!loading && hasMore && (
+          <Button
+            label={loadingMore ? 'Loading…' : 'Load more'}
+            variant="secondary"
+            onPress={() => void handleLoadMore()}
+            disabled={loadingMore}
+            style={styles.loadMore}
+          />
+        )}
+      </View>
     </View>
   )
 }
 
 const styles = StyleSheet.create({
-  container: {
+  section: {
+    width: '100%',
+  },
+  inner: {
+    width: '100%',
+    maxWidth: layout.maxWidth,
+    alignSelf: 'center',
+    paddingHorizontal: layout.gutter,
+    paddingTop: 36,
+    paddingBottom: 96,
+    gap: 18,
+  },
+  fields: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'flex-start',
     gap: 16,
   },
-  header: {
-    gap: 4,
-  },
-  heading: {
-    fontSize: 21.6,
-    fontWeight: '700',
-    letterSpacing: -0.4,
-    color: colors.text,
-  },
-  subtitle: {
-    color: colors.muted,
-    fontSize: 13.6,
-    lineHeight: 20,
+  field: {
+    flexGrow: 1,
+    flexBasis: 280,
+    minWidth: 0,
   },
   input: {
+    height: 46,
     borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 8,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
+    borderColor: colors.line,
+    borderRadius: 6,
+    paddingHorizontal: 16,
     backgroundColor: colors.surface,
-    color: colors.text,
-    fontSize: 15,
+    color: colors.ink,
+    fontFamily: fonts.sans,
+    fontSize: 14,
+  },
+  metaRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
   },
   count: {
     color: colors.muted,
-    fontSize: 13.6,
+    fontFamily: fonts.sans,
+    fontSize: 13,
   },
   message: {
     color: colors.muted,
+    fontFamily: fonts.sans,
     fontSize: 14,
   },
   errorBox: {
@@ -222,30 +251,34 @@ const styles = StyleSheet.create({
   },
   error: {
     color: colors.danger,
-    fontSize: 14.4,
+    fontFamily: fonts.sans,
+    fontSize: 14,
   },
   emptyState: {
-    paddingVertical: 32,
+    paddingVertical: 36,
     paddingHorizontal: 24,
     borderWidth: 1,
     borderStyle: 'dashed',
-    borderColor: colors.border,
+    borderColor: colors.line,
     borderRadius: 12,
+    backgroundColor: 'rgba(255, 255, 255, 0.5)',
     alignItems: 'center',
-    gap: 4,
+    gap: 6,
   },
   emptyText: {
-    color: colors.text,
+    color: colors.ink,
+    fontFamily: fonts.sans,
     fontSize: 15,
     textAlign: 'center',
   },
   emptySubtext: {
     color: colors.muted,
-    fontSize: 13.6,
+    fontFamily: fonts.sans,
+    fontSize: 13.5,
     textAlign: 'center',
   },
   list: {
-    gap: 16,
+    gap: 18,
   },
   loadMore: {
     alignSelf: 'center',

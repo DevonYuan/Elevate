@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { getMyAnalytics } from '../api'
 import Button from './Button'
-import { colors } from '../theme'
+import { colors, fonts } from '../theme'
 import type { DailyActivity, MemberAnalytics } from '../types'
 
 const RANGE_OPTIONS = [7, 14, 30] as const
@@ -205,90 +205,100 @@ function AnalyticsPanel({ initialDays = DEFAULT_DAYS }: Props) {
 
 const styles = StyleSheet.create({
   container: {
-    gap: 16,
+    gap: 18,
   },
   header: {
-    gap: 4,
+    gap: 6,
   },
   heading: {
-    fontSize: 21.6,
-    fontWeight: '700',
-    letterSpacing: -0.4,
-    color: colors.text,
+    fontFamily: fonts.serif,
+    fontSize: 44,
+    lineHeight: 48,
+    fontWeight: '400',
+    letterSpacing: -1.1,
+    color: colors.ink,
   },
   subtitle: {
     color: colors.muted,
-    fontSize: 13.6,
-    lineHeight: 20,
+    fontFamily: fonts.sans,
+    fontSize: 14,
+    lineHeight: 22,
+    maxWidth: 720,
   },
   muted: {
     color: colors.muted,
-    fontSize: 13.6,
+    fontFamily: fonts.sans,
+    fontSize: 13.5,
   },
   rangeRow: {
     flexDirection: 'row',
     gap: 8,
   },
   rangeButton: {
-    paddingVertical: 6,
-    paddingHorizontal: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 16,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.background,
+    borderColor: colors.line,
+    backgroundColor: 'transparent',
   },
   rangeButtonActive: {
-    backgroundColor: colors.subtleBackground,
+    backgroundColor: colors.accent,
     borderColor: colors.accent,
   },
   rangeLabel: {
+    fontFamily: fonts.sans,
     fontSize: 13,
     fontWeight: '500',
     color: colors.muted,
   },
   rangeLabelActive: {
-    color: colors.text,
+    color: colors.accentForeground,
     fontWeight: '600',
   },
   statsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 10,
+    gap: 12,
   },
   statTile: {
     flexGrow: 1,
-    flexBasis: 140,
+    flexBasis: 150,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.line,
     borderRadius: 12,
-    backgroundColor: colors.surface,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
+    backgroundColor: colors.card,
+    paddingVertical: 16,
+    paddingHorizontal: 18,
     gap: 2,
   },
   statValue: {
-    fontSize: 24,
-    fontWeight: '700',
-    color: colors.text,
+    fontFamily: fonts.serif,
+    fontSize: 38,
+    lineHeight: 40,
+    fontWeight: '400',
+    color: colors.ink,
   },
   statLabel: {
+    fontFamily: fonts.sans,
     fontSize: 12,
     fontWeight: '500',
     color: colors.muted,
   },
   card: {
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.line,
     borderRadius: 12,
-    backgroundColor: colors.surface,
-    paddingVertical: 16,
-    paddingHorizontal: 18,
-    gap: 12,
+    backgroundColor: colors.card,
+    paddingVertical: 20,
+    paddingHorizontal: 22,
+    gap: 14,
   },
   cardTitle: {
+    fontFamily: fonts.sans,
     fontSize: 15,
     fontWeight: '600',
-    color: colors.text,
+    color: colors.ink,
   },
   legend: {
     flexDirection: 'row',
@@ -303,6 +313,7 @@ const styles = StyleSheet.create({
   },
   legendText: {
     color: colors.muted,
+    fontFamily: fonts.sans,
     fontSize: 12.5,
   },
   chartRow: {
@@ -330,24 +341,27 @@ const styles = StyleSheet.create({
     backgroundColor: colors.accent,
   },
   barClicks: {
-    backgroundColor: colors.muted,
+    backgroundColor: colors.pine,
   },
   chartLabel: {
+    fontFamily: fonts.sans,
     fontSize: 9.5,
     color: colors.muted,
   },
   projectRow: {
     borderTopWidth: 1,
-    borderTopColor: colors.border,
-    paddingTop: 10,
-    gap: 2,
+    borderTopColor: colors.line,
+    paddingTop: 12,
+    gap: 3,
   },
   projectTitle: {
-    fontSize: 14.4,
+    fontFamily: fonts.sans,
+    fontSize: 14.5,
     fontWeight: '600',
-    color: colors.text,
+    color: colors.ink,
   },
   projectMetric: {
+    fontFamily: fonts.sans,
     fontSize: 13,
     color: colors.muted,
   },
@@ -356,7 +370,8 @@ const styles = StyleSheet.create({
   },
   error: {
     color: colors.danger,
-    fontSize: 14.4,
+    fontFamily: fonts.sans,
+    fontSize: 14,
   },
 })
 

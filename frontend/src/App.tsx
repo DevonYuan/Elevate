@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Alert,
+  Animated,
   Image,
   Linking,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -23,14 +23,21 @@ import {
   updateProject,
   uploadProjectImage,
 } from './api'
+import BrandMark from './components/BrandMark'
 import Button from './components/Button'
 import AnalyticsPanel from './components/AnalyticsPanel'
 import ExploreFeed from './components/ExploreFeed'
+import LandingHero from './components/LandingHero'
 import ProjectCard from './components/ProjectCard'
 import ProjectDetailModal from './components/ProjectDetailModal'
 import ProjectForm from './components/ProjectForm'
-import { colors, layout } from './theme'
+import FadeContent from './components/reactbits/FadeContent'
+import { colors, fonts, layout } from './theme'
 import type { Project, ProjectImageChanges, ProjectPayload, UserProfile } from './types'
+import type { ScrollViewInstance } from 'react-native'
+
+const FONTS_LINK =
+  'https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap'
 
 type SessionState =
   | { status: 'loading' }
@@ -73,6 +80,28 @@ function App() {
   const [view, setView] = useState<MainView>('projects')
   const [selectedProject, setSelectedProject] = useState<Project | null>(null)
   const closeProjectModal = useCallback(() => setSelectedProject(null), [])
+  const scrollRef = useRef<ScrollViewInstance>(null)
+  const [scrollY] = useState(() => new Animated.Value(0))
+  const [exploreY, setExploreY] = useState(0)
+
+  // Load the editorial typefaces used by the mockups on web and align the
+  // page background with the painting frame.
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return
+    if (!document.getElementById('elevate-fonts')) {
+      const link = document.createElement('link')
+      link.id = 'elevate-fonts'
+      link.rel = 'stylesheet'
+      link.href = FONTS_LINK
+      document.head.appendChild(link)
+    }
+    document.documentElement.style.backgroundColor = colors.sand
+    document.body.style.backgroundColor = colors.sand
+  }, [])
+
+  function handleExplore() {
+    scrollRef.current?.scrollTo({ y: Math.max(0, exploreY - 12), animated: true })
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -186,72 +215,85 @@ function App() {
     <SafeAreaProvider>
       <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
         <StatusBar style="dark" />
-        <ScrollView
+        <Animated.ScrollView
+          ref={scrollRef}
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
+          onScroll={Animated.event(
+            [{ nativeEvent: { contentOffset: { y: scrollY } } }],
+            { useNativeDriver: false },
+          )}
+          scrollEventThrottle={16}
         >
-          <View style={styles.container}>
-            {session.status === 'loading' && (
-              <View style={styles.loading}>
-                <Text style={styles.muted}>Loading…</Text>
+          {session.status === 'loading' && (
+            <View style={styles.loading}>
+              <Text style={styles.muted}>Loading…</Text>
+            </View>
+          )}
+
+          {session.status === 'signed-out' && (
+            <>
+              <LandingHero onSignIn={openSignIn} onExplore={handleExplore} scrollY={scrollY} />
+              <View
+                style={styles.exploreSection}
+                onLayout={(event) => setExploreY(event.nativeEvent.layout.y)}
+              >
+                <ExploreFeed onSelectProject={setSelectedProject} />
               </View>
-            )}
+            </>
+          )}
 
-            {session.status === 'signed-out' && (
-              <>
-                <View style={styles.landing}>
-                  <Text style={styles.heading}>
-                    A community of students,{'\n'}supporting one another.
-                  </Text>
-                  <Text style={styles.landingCopy}>
-                    Share what you build, discover what others are creating, and help student projects
-                    reach more people.
-                  </Text>
-                  <Button label="Sign in with GitHub" onPress={openSignIn} style={styles.landingButton} />
-                </View>
-                <View style={styles.publicExplore}>
-                  <ExploreFeed onSelectProject={setSelectedProject} />
-                </View>
-              </>
-            )}
-
-            {session.status === 'signed-in' && (
-              <View style={styles.page}>
-                <View style={styles.topbar}>
-                  <View style={styles.nav}>
+          {session.status === 'signed-in' && (
+            <View style={styles.page}>
+              <View style={styles.topbar}>
+                <View style={styles.topbarInner}>
+                  <View style={styles.topbarLeft}>
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityState={{ selected: view === 'projects' }}
+                      accessibilityLabel="Elevate home"
                       onPress={() => {
                         setView('projects')
                         if (login) void refreshProfile(login)
                       }}
-                      style={[styles.navItem, view === 'projects' && styles.navItemActive]}
+                      hitSlop={8}
                     >
-                      <Text style={[styles.navLabel, view === 'projects' && styles.navLabelActive]}>
-                        Your projects
-                      </Text>
+                      <BrandMark size={26} />
                     </Pressable>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: view === 'explore' }}
-                      onPress={() => setView('explore')}
-                      style={[styles.navItem, view === 'explore' && styles.navItemActive]}
-                    >
-                      <Text style={[styles.navLabel, view === 'explore' && styles.navLabelActive]}>
-                        Explore
-                      </Text>
-                    </Pressable>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: view === 'analytics' }}
-                      onPress={() => setView('analytics')}
-                      style={[styles.navItem, view === 'analytics' && styles.navItemActive]}
-                    >
-                      <Text style={[styles.navLabel, view === 'analytics' && styles.navLabelActive]}>
-                        Analytics
-                      </Text>
-                    </Pressable>
+                    <View style={styles.nav}>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: view === 'projects' }}
+                        onPress={() => {
+                          setView('projects')
+                          if (login) void refreshProfile(login)
+                        }}
+                        style={[styles.navItem, view === 'projects' && styles.navItemActive]}
+                      >
+                        <Text style={[styles.navLabel, view === 'projects' && styles.navLabelActive]}>
+                          Your projects
+                        </Text>
+                      </Pressable>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: view === 'explore' }}
+                        onPress={() => setView('explore')}
+                        style={[styles.navItem, view === 'explore' && styles.navItemActive]}
+                      >
+                        <Text style={[styles.navLabel, view === 'explore' && styles.navLabelActive]}>
+                          Explore
+                        </Text>
+                      </Pressable>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: view === 'analytics' }}
+                        onPress={() => setView('analytics')}
+                        style={[styles.navItem, view === 'analytics' && styles.navItemActive]}
+                      >
+                        <Text style={[styles.navLabel, view === 'analytics' && styles.navLabelActive]}>
+                          Analytics
+                        </Text>
+                      </Pressable>
+                    </View>
                   </View>
                   <View style={styles.topbarRight}>
                     {profile && (
@@ -287,8 +329,10 @@ function App() {
                     />
                   </View>
                 </View>
+              </View>
 
-                {view === 'projects' ? (
+              {view === 'projects' ? (
+                <View style={styles.container}>
                   <View style={styles.dashboard}>
                     <View style={styles.dashboardHead}>
                     <View style={styles.dashboardHeadText}>
@@ -323,7 +367,7 @@ function App() {
                         </View>
                       )}
 
-                      {projects.map((project) =>
+                      {projects.map((project, index) =>
                         editingId === project.id ? (
                           <ProjectForm
                             key={project.id}
@@ -335,17 +379,18 @@ function App() {
                             onCancel={() => setEditingId(null)}
                           />
                         ) : (
-                          <ProjectCard
-                            key={project.id}
-                            project={project}
-                            onPress={() => setSelectedProject(project)}
-                            deleting={deletingId === project.id}
-                            onEdit={() => {
-                              setEditingId(project.id)
-                              setShowForm(false)
-                            }}
-                            onDelete={() => void handleDelete(project.id)}
-                          />
+                          <FadeContent key={project.id} delay={Math.min(index * 60, 240)}>
+                            <ProjectCard
+                              project={project}
+                              onPress={() => setSelectedProject(project)}
+                              deleting={deletingId === project.id}
+                              onEdit={() => {
+                                setEditingId(project.id)
+                                setShowForm(false)
+                              }}
+                              onDelete={() => void handleDelete(project.id)}
+                            />
+                          </FadeContent>
                         ),
                       )}
 
@@ -365,20 +410,22 @@ function App() {
                       )}
                     </>
                   )}
+                  </View>
                 </View>
                 ) : view === 'explore' ? (
                   <View style={styles.exploreView}>
                     <ExploreFeed onSelectProject={setSelectedProject} />
                   </View>
                 ) : (
-                  <View style={styles.exploreView}>
-                    <AnalyticsPanel />
+                  <View style={styles.container}>
+                    <View style={styles.analyticsView}>
+                      <AnalyticsPanel />
+                    </View>
                   </View>
                 )}
               </View>
             )}
-          </View>
-        </ScrollView>
+        </Animated.ScrollView>
       </SafeAreaView>
       <ProjectDetailModal
         project={selectedProject}
@@ -396,7 +443,6 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     flexGrow: 1,
-    paddingBottom: 64,
   },
   container: {
     width: '100%',
@@ -404,77 +450,60 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     paddingHorizontal: layout.gutter,
   },
+  exploreSection: {
+    width: '100%',
+  },
   loading: {
     paddingVertical: 80,
     alignItems: 'center',
   },
-  landing: {
-    alignItems: 'center',
-    paddingTop: 80,
-    paddingBottom: 64,
-    gap: 16,
-  },
-  heading: {
-    fontSize: 40,
-    lineHeight: 45,
-    letterSpacing: -1.5,
-    fontWeight: '700',
-    textAlign: 'center',
-    color: colors.text,
-  },
-  landingCopy: {
-    maxWidth: 440,
-    textAlign: 'center',
-    color: colors.muted,
-    fontSize: 16,
-    lineHeight: 24,
-  },
-  landingButton: {
-    alignSelf: 'center',
-  },
-  publicExplore: {
-    marginTop: 48,
-    paddingTop: 32,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-  },
   page: {
-    paddingBottom: 64,
+    paddingBottom: 32,
   },
   topbar: {
+    borderBottomWidth: 1,
+    borderBottomColor: colors.line,
+    backgroundColor: colors.paper,
+  },
+  topbarInner: {
+    width: '100%',
+    maxWidth: layout.maxWidth,
+    alignSelf: 'center',
+    paddingHorizontal: layout.gutter,
+    paddingVertical: 14,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     flexWrap: 'wrap',
     gap: 12,
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+  },
+  topbarLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 20,
   },
   nav: {
     flexDirection: 'row',
     gap: 4,
   },
   navItem: {
-    paddingVertical: 6,
-    paddingHorizontal: 12,
+    paddingVertical: 7,
+    paddingHorizontal: 14,
     borderRadius: 999,
   },
   navItemActive: {
     backgroundColor: colors.subtleBackground,
   },
   navLabel: {
+    fontFamily: fonts.sans,
     fontSize: 14,
     fontWeight: '500',
     color: colors.muted,
   },
   navLabelActive: {
-    color: colors.text,
+    color: colors.ink,
     fontWeight: '600',
-  },
-  exploreView: {
-    paddingTop: 32,
-    paddingBottom: 64,
   },
   topbarRight: {
     flexDirection: 'row',
@@ -502,16 +531,19 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   userName: {
-    fontSize: 14.4,
+    fontFamily: fonts.sans,
+    fontSize: 14,
     fontWeight: '600',
-    color: colors.text,
+    color: colors.ink,
   },
   muted: {
     color: colors.muted,
-    fontSize: 13.6,
+    fontFamily: fonts.sans,
+    fontSize: 13.5,
   },
   dashboard: {
-    paddingTop: 32,
+    paddingTop: 36,
+    paddingBottom: 72,
     gap: 20,
   },
   dashboardHead: {
@@ -526,39 +558,53 @@ const styles = StyleSheet.create({
     flexGrow: 1,
   },
   dashboardTitle: {
-    fontSize: 21.6,
-    fontWeight: '700',
-    letterSpacing: -0.4,
+    fontFamily: fonts.serif,
+    fontSize: 44,
+    lineHeight: 48,
+    fontWeight: '400',
+    letterSpacing: -1.1,
     marginBottom: 4,
-    color: colors.text,
+    color: colors.ink,
   },
   subtitle: {
     color: colors.muted,
-    fontSize: 13.6,
-    lineHeight: 20,
+    fontFamily: fonts.sans,
+    fontSize: 14,
+    lineHeight: 22,
+  },
+  exploreView: {
+    width: '100%',
+  },
+  analyticsView: {
+    paddingTop: 36,
+    paddingBottom: 72,
   },
   emptyState: {
-    paddingVertical: 32,
+    paddingVertical: 36,
     paddingHorizontal: 24,
     borderWidth: 1,
     borderStyle: 'dashed',
-    borderColor: colors.border,
+    borderColor: colors.line,
     borderRadius: 12,
+    backgroundColor: 'rgba(255, 255, 255, 0.5)',
     alignItems: 'center',
-    gap: 4,
+    gap: 6,
   },
   emptyText: {
-    color: colors.text,
+    color: colors.ink,
+    fontFamily: fonts.sans,
     fontSize: 15,
     textAlign: 'center',
   },
   formError: {
     color: colors.danger,
-    fontSize: 14.4,
+    fontFamily: fonts.sans,
+    fontSize: 14,
   },
   limitNote: {
     color: colors.muted,
-    fontSize: 13.6,
+    fontFamily: fonts.sans,
+    fontSize: 13.5,
   },
 })
 

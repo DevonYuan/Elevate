@@ -27,7 +27,7 @@ const baseStyle: CSSProperties = {
   gap: '10px',
   width: '100%',
   textAlign: 'center',
-  backgroundColor: colors.background,
+  backgroundColor: colors.surface,
   transition: 'border-color 120ms ease, background-color 120ms ease, opacity 120ms ease',
   boxSizing: 'border-box',
 }
@@ -44,7 +44,7 @@ const overlayStyle: CSSProperties = {
   gap: '8px',
   padding: '24px',
   boxSizing: 'border-box',
-  backgroundColor: 'rgba(255, 255, 255, 0.88)',
+  backgroundColor: 'rgba(246, 249, 248, 0.92)',
   border: `2px dashed ${colors.accent}`,
   fontSize: '18px',
   fontWeight: 600,
@@ -240,7 +240,7 @@ function ImageDropZone({ disabled = false, onFiles, onError, children }: Props) 
         style={{
           ...baseStyle,
           borderColor: dragging ? colors.accent : colors.border,
-          backgroundColor: dragging ? colors.subtleBackground : colors.background,
+          backgroundColor: dragging ? colors.subtleBackground : colors.surface,
           opacity: disabled ? 0.6 : 1,
         }}
       >

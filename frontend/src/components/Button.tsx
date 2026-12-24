@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native'
-import { colors } from '../theme'
+import { colors, fonts } from '../theme'
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'ghostDanger'
 
@@ -13,8 +13,13 @@ type Props = {
 
 const variantStyles: Record<Variant, ViewStyle> = {
   primary: { backgroundColor: colors.accent, borderColor: colors.accent },
-  secondary: { backgroundColor: 'transparent', borderColor: colors.border },
-  ghost: { backgroundColor: 'transparent', borderColor: 'transparent', paddingVertical: 6, paddingHorizontal: 10 },
+  secondary: { backgroundColor: 'rgba(255, 255, 255, 0.4)', borderColor: colors.border },
+  ghost: {
+    backgroundColor: 'transparent',
+    borderColor: 'transparent',
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+  },
   ghostDanger: {
     backgroundColor: 'transparent',
     borderColor: 'transparent',
@@ -31,9 +36,9 @@ const pressedStyles: Record<Variant, ViewStyle> = {
 }
 
 const labelStyles: Record<Variant, { color: string }> = {
-  primary: { color: '#ffffff' },
+  primary: { color: colors.accentForeground },
   secondary: { color: colors.text },
-  ghost: { color: colors.text },
+  ghost: { color: colors.pine },
   ghostDanger: { color: colors.danger },
 }
 
@@ -68,6 +73,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   label: {
+    fontFamily: fonts.sans,
     fontSize: 15,
     fontWeight: '500',
   },

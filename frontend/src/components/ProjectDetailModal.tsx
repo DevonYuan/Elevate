@@ -9,9 +9,9 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { BlurView } from 'expo-blur'
 import { activityLabels, githubStatsLabels } from '../activity'
 import {
   ApiError,
@@ -23,8 +23,10 @@ import {
   setProjectWatching,
 } from '../api'
 import Button from './Button'
-import { colors } from '../theme'
+import { colors, fonts } from '../theme'
 import type { Project } from '../types'
+
+const BACKDROP_IMAGE = require('../../assets/hero-mountains.jpg')
 
 type Props = {
   project: Project | null
@@ -79,6 +81,8 @@ function supportErrorMessage(err: ApiError, action: SupportAction): string {
 }
 
 function ProjectDetailModal({ project, onClose, signedIn = false }: Props) {
+  const { width } = useWindowDimensions()
+  const wide = width >= 900
   const projectId = project?.id ?? null
   const [refreshed, setRefreshed] = useState<DetailRefresh | null>(null)
   const [refreshingStats, setRefreshingStats] = useState(false)
@@ -261,7 +265,13 @@ function ProjectDetailModal({ project, onClose, signedIn = false }: Props) {
       statusBarTranslucent
     >
       <View style={styles.overlay}>
-        <BlurView intensity={45} tint="dark" style={StyleSheet.absoluteFill} />
+        <Image
+          source={BACKDROP_IMAGE}
+          style={styles.backdropImage}
+          resizeMode="cover"
+          accessibilityLabel=""
+        />
+        <View style={styles.backdropTint} />
         <Pressable
           style={[StyleSheet.absoluteFill, styles.backdrop]}
           onPress={onClose}
@@ -285,40 +295,184 @@ function ProjectDetailModal({ project, onClose, signedIn = false }: Props) {
               </View>
 
               <ScrollView
-                contentContainerStyle={styles.content}
+                contentContainerStyle={[
+                  styles.content,
+                  wide ? styles.contentWide : styles.contentStacked,
+                ]}
                 keyboardShouldPersistTaps="handled"
               >
-                <View style={styles.ownerRow}>
-                  {active.owner.avatarUrl ? (
-                    <Image
-                      source={{ uri: active.owner.avatarUrl }}
-                      style={styles.ownerAvatar}
-                      accessibilityLabel={`${ownerName} avatar`}
-                    />
-                  ) : (
-                    <View style={styles.ownerAvatarPlaceholder}>
-                      <Text style={styles.ownerAvatarInitial}>{ownerInitial}</Text>
+                <View style={[styles.infoColumn, wide ? styles.infoColumnWide : null]}>
+                  <View style={styles.ownerRow}>
+                    {active.owner.avatarUrl ? (
+                      <Image
+                        source={{ uri: active.owner.avatarUrl }}
+                        style={styles.ownerAvatar}
+                        accessibilityLabel={`${ownerName} avatar`}
+                      />
+                    ) : (
+                      <View style={styles.ownerAvatarPlaceholder}>
+                        <Text style={styles.ownerAvatarInitial}>{ownerInitial}</Text>
+                      </View>
+                    )}
+                    <View style={styles.ownerText}>
+                      <Text style={styles.ownerName} numberOfLines={1}>
+                        {ownerName}
+                      </Text>
+                      <Pressable
+                        accessibilityRole="link"
+                        onPress={() => openLink(active.owner.profileUrl)}
+                        hitSlop={8}
+                      >
+                        <Text style={styles.ownerLogin}>@{active.owner.githubLogin}</Text>
+                      </Pressable>
+                    </View>
+                  </View>
+
+                  <Text
+                    style={[
+                      styles.title,
+                      { fontSize: wide ? 64 : 40, lineHeight: wide ? 64 : 44 },
+                    ]}
+                  >
+                    {active.title}
+                  </Text>
+                  <Text style={styles.description}>{active.description}</Text>
+
+                  {active.tags.length > 0 && (
+                    <View style={styles.tagList}>
+                      {active.tags.map((tag) => (
+                        <View
+                          key={tag.name}
+                          style={styles.tag}
+                          accessibilityLabel={`${tag.label}${tag.description ? `: ${tag.description}` : ''}`}
+                        >
+                          <Text style={styles.tagText}>{tag.label}</Text>
+                        </View>
+                      ))}
                     </View>
                   )}
-                  <View style={styles.ownerText}>
-                    <Text style={styles.ownerName} numberOfLines={1}>
-                      {ownerName}
-                    </Text>
-                    <Pressable
-                      accessibilityRole="link"
-                      onPress={() => openLink(active.owner.profileUrl)}
-                      hitSlop={8}
-                    >
-                      <Text style={styles.ownerLogin}>@{active.owner.githubLogin}</Text>
-                    </Pressable>
+
+                  <View style={styles.statsBlock}>
+                    <View style={styles.statGroup}>
+                      <Text style={styles.statGroupLabel}>Measured on Elevate</Text>
+                      <View
+                        style={styles.statRow}
+                        accessibilityLabel={`${activity?.summary ?? ''} · Measured on Elevate`}
+                      >
+                        <View style={[styles.statCell, styles.statCellFirst]}>
+                          <Text style={styles.statValue}>{active.activity.visits}</Text>
+                          <Text style={styles.statCaption}>
+                            {active.activity.visits === 1 ? 'visit' : 'visits'}
+                          </Text>
+                        </View>
+                        <View style={styles.statCell}>
+                          <Text style={styles.statValue}>{active.activity.githubClicks}</Text>
+                          <Text style={styles.statCaption}>GitHub clicks</Text>
+                        </View>
+                      </View>
+                    </View>
+
+                    <View style={styles.statGroup}>
+                      <View style={styles.statGroupHead}>
+                        <Text style={styles.statGroupLabel}>External (GitHub)</Text>
+                        {signedIn && (
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel="Refresh GitHub stats"
+                            onPress={() => void handleRefreshGitHubStats()}
+                            disabled={refreshingStats}
+                            hitSlop={8}
+                          >
+                            <Text style={styles.refreshLink}>
+                              {refreshingStats ? 'Refreshing…' : 'Refresh'}
+                            </Text>
+                          </Pressable>
+                        )}
+                      </View>
+                      {active.githubStats ? (
+                        <View
+                          style={styles.statRow}
+                          accessibilityLabel={`${githubStats?.summary ?? ''} · External (GitHub)`}
+                        >
+                          <View style={[styles.statCell, styles.statCellFirst]}>
+                            <Text style={styles.statValue}>{active.githubStats.stars}</Text>
+                            <Text style={styles.statCaption}>
+                              {active.githubStats.stars === 1 ? 'star' : 'stars'}
+                            </Text>
+                          </View>
+                          <View style={styles.statCell}>
+                            <Text style={styles.statValue}>{active.githubStats.forks}</Text>
+                            <Text style={styles.statCaption}>
+                              {active.githubStats.forks === 1 ? 'fork' : 'forks'}
+                            </Text>
+                          </View>
+                          <View style={styles.statCell}>
+                            <Text style={styles.statValue}>{active.githubStats.watchers}</Text>
+                            <Text style={styles.statCaption}>
+                              {active.githubStats.watchers === 1 ? 'watcher' : 'watchers'}
+                            </Text>
+                          </View>
+                        </View>
+                      ) : (
+                        <Text style={styles.statsMissing}>
+                          GitHub stats unavailable · External (GitHub)
+                        </Text>
+                      )}
+                    </View>
+                    {visibleStatsError && (
+                      <Text style={styles.statsError}>{visibleStatsError}</Text>
+                    )}
+                  </View>
+
+                  <View style={styles.linksBlock}>
+                    <View style={styles.links}>
+                      <Pressable
+                        accessibilityRole="link"
+                        onPress={() => {
+                          void recordProjectActivity(active.id, 'GITHUB_CLICK')
+                          openLink(active.githubUrl)
+                        }}
+                        hitSlop={8}
+                      >
+                        <Text style={styles.link}>GitHub repository ↗</Text>
+                      </Pressable>
+                      {signedIn && (
+                        <>
+                          <Button
+                            label={
+                              supportPending === 'star'
+                                ? 'Updating star…'
+                                : viewerStarred
+                                  ? '★ Starred — click to unstar'
+                                  : '★ Star on GitHub'
+                            }
+                            variant={viewerStarred ? 'secondary' : 'primary'}
+                            onPress={() => void handleToggleStar()}
+                            disabled={supportPending !== null}
+                          />
+                          <Button
+                            label={
+                              supportPending === 'watch'
+                                ? 'Updating watch…'
+                                : viewerWatching
+                                  ? 'Watching — click to unwatch'
+                                  : 'Watch on GitHub'
+                            }
+                            variant="secondary"
+                            onPress={() => void handleToggleWatch()}
+                            disabled={supportPending !== null}
+                          />
+                        </>
+                      )}
+                    </View>
+                    {visibleSupportError && (
+                      <Text style={styles.statsError}>{visibleSupportError}</Text>
+                    )}
                   </View>
                 </View>
 
-                <Text style={styles.title}>{active.title}</Text>
-                <Text style={styles.description}>{active.description}</Text>
-
                 {active.images.length > 0 && (
-                  <View style={styles.imageList}>
+                  <View style={[styles.mediaColumn, wide ? styles.mediaColumnWide : null]}>
                     {active.images.map((image, index) => (
                       <Image
                         key={image.id}
@@ -330,91 +484,6 @@ function ProjectDetailModal({ project, onClose, signedIn = false }: Props) {
                     ))}
                   </View>
                 )}
-
-                <View style={styles.tagList}>
-                  {active.tags.map((tag) => (
-                    <View
-                      key={tag.name}
-                      style={styles.tag}
-                      accessibilityLabel={`${tag.label}${tag.description ? `: ${tag.description}` : ''}`}
-                    >
-                      <Text style={styles.tagText}>#{tag.label}</Text>
-                    </View>
-                  ))}
-                </View>
-
-                <View style={styles.statsBlock}>
-                  {activity && (
-                    <Text style={styles.activityText}>
-                      {activity.summary} · Measured on Elevate
-                    </Text>
-                  )}
-                  <View style={styles.externalRow}>
-                    <Text style={styles.activityText}>
-                      {githubStats
-                        ? `${githubStats.summary} · External (GitHub)`
-                        : 'GitHub stats unavailable · External (GitHub)'}
-                    </Text>
-                    {signedIn && (
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel="Refresh GitHub stats"
-                        onPress={() => void handleRefreshGitHubStats()}
-                        disabled={refreshingStats}
-                        hitSlop={8}
-                      >
-                        <Text style={styles.refreshLink}>
-                          {refreshingStats ? 'Refreshing…' : 'Refresh'}
-                        </Text>
-                      </Pressable>
-                    )}
-                  </View>
-                  {visibleStatsError && <Text style={styles.statsError}>{visibleStatsError}</Text>}
-                </View>
-
-                <View style={styles.linksBlock}>
-                  <View style={styles.links}>
-                    <Pressable
-                      accessibilityRole="link"
-                      onPress={() => {
-                        void recordProjectActivity(active.id, 'GITHUB_CLICK')
-                        openLink(active.githubUrl)
-                      }}
-                      hitSlop={8}
-                    >
-                      <Text style={styles.link}>GitHub repository ↗</Text>
-                    </Pressable>
-                    {signedIn && (
-                      <>
-                        <Button
-                          label={
-                            supportPending === 'star'
-                              ? 'Updating star…'
-                              : viewerStarred
-                                ? '★ Starred — click to unstar'
-                                : '★ Star on GitHub'
-                          }
-                          variant={viewerStarred ? 'secondary' : 'primary'}
-                          onPress={() => void handleToggleStar()}
-                          disabled={supportPending !== null}
-                        />
-                        <Button
-                          label={
-                            supportPending === 'watch'
-                              ? 'Updating watch…'
-                              : viewerWatching
-                                ? 'Watching — click to unwatch'
-                                : 'Watch on GitHub'
-                          }
-                          variant="secondary"
-                          onPress={() => void handleToggleWatch()}
-                          disabled={supportPending !== null}
-                        />
-                      </>
-                    )}
-                  </View>
-                  {visibleSupportError && <Text style={styles.statsError}>{visibleSupportError}</Text>}
-                </View>
               </ScrollView>
             </View>
           )}
@@ -429,9 +498,20 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: colors.overlay,
+  },
+  backdropImage: {
+    ...StyleSheet.absoluteFill,
+    width: '100%',
+    height: '100%',
+    opacity: 0.78,
+  },
+  backdropTint: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: 'rgba(19, 40, 37, 0.62)',
   },
   backdrop: {
-    backgroundColor: 'rgba(0, 0, 0, 0.35)',
+    backgroundColor: 'transparent',
   },
   safeArea: {
     flex: 1,
@@ -442,71 +522,104 @@ const styles = StyleSheet.create({
   },
   panel: {
     width: '100%',
-    maxWidth: 780,
+    maxWidth: 1180,
     maxHeight: '100%',
-    backgroundColor: colors.background,
-    borderRadius: 16,
+    backgroundColor: colors.paper,
+    borderRadius: 14,
     overflow: 'hidden',
-    shadowColor: '#000000',
-    shadowOpacity: 0.25,
-    shadowRadius: 24,
-    shadowOffset: { width: 0, height: 12 },
-    elevation: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(183, 201, 200, 0.85)',
+    shadowColor: '#132825',
+    shadowOpacity: 0.34,
+    shadowRadius: 28,
+    shadowOffset: { width: 0, height: 16 },
+    elevation: 10,
   },
   panelHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 24,
+    paddingHorizontal: 28,
     paddingVertical: 14,
     borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    borderBottomColor: colors.line,
+    backgroundColor: colors.paper,
   },
   panelLabel: {
-    color: colors.muted,
-    fontSize: 12,
+    color: colors.ink,
+    fontFamily: fonts.sans,
+    fontSize: 13,
     fontWeight: '600',
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
   },
   closeButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.subtleBackground,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.paper,
   },
   closeButtonText: {
-    color: colors.text,
-    fontSize: 20,
-    lineHeight: 22,
-    fontWeight: '600',
+    color: colors.ink,
+    fontSize: 24,
+    lineHeight: 26,
+    fontWeight: '400',
   },
   content: {
-    padding: 24,
-    gap: 16,
+    padding: 32,
+    gap: 28,
+  },
+  contentWide: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    paddingHorizontal: 40,
+    paddingVertical: 34,
+    gap: 36,
+  },
+  contentStacked: {
+    flexDirection: 'column',
+    paddingHorizontal: 22,
+    paddingVertical: 24,
+    gap: 24,
+  },
+  infoColumn: {
+    gap: 18,
+    minWidth: 0,
+  },
+  infoColumnWide: {
+    flex: 1,
+    maxWidth: 500,
+  },
+  mediaColumn: {
+    gap: 12,
+    minWidth: 0,
+  },
+  mediaColumnWide: {
+    flex: 1.3,
   },
   ownerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 12,
   },
   ownerAvatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
   },
   ownerAvatarPlaceholder: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.chipBackground,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: colors.accent,
     alignItems: 'center',
     justifyContent: 'center',
   },
   ownerAvatarInitial: {
-    color: colors.chipText,
+    color: colors.onAccent,
+    fontFamily: fonts.sans,
     fontSize: 16,
     fontWeight: '600',
   },
@@ -514,52 +627,114 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   ownerName: {
-    color: colors.text,
+    color: colors.ink,
+    fontFamily: fonts.sans,
     fontSize: 15,
     fontWeight: '600',
   },
   ownerLogin: {
     color: colors.muted,
+    fontFamily: fonts.sans,
     fontSize: 13,
   },
   title: {
-    color: colors.text,
-    fontSize: 26,
-    lineHeight: 32,
-    fontWeight: '700',
-    letterSpacing: -0.6,
+    color: colors.ink,
+    fontFamily: fonts.serif,
+    fontWeight: '400',
+    letterSpacing: -1.4,
   },
   description: {
-    color: colors.text,
+    color: colors.ink,
+    fontFamily: fonts.sans,
     fontSize: 16,
-    lineHeight: 24,
-  },
-  imageList: {
-    gap: 12,
+    lineHeight: 26,
   },
   image: {
     width: '100%',
     aspectRatio: 16 / 9,
-    borderRadius: 10,
-    backgroundColor: colors.chipBackground,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.subtleBackground,
   },
   tagList: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 6,
+    gap: 8,
   },
   tag: {
-    backgroundColor: colors.chipBackground,
+    borderWidth: 1,
+    borderColor: colors.line,
     borderRadius: 999,
-    paddingVertical: 3,
-    paddingHorizontal: 10,
+    paddingVertical: 5,
+    paddingHorizontal: 12,
   },
   tagText: {
-    color: colors.chipText,
+    color: colors.ink,
+    fontFamily: fonts.sans,
     fontSize: 13,
   },
-  linksBlock: {
+  statsBlock: {
+    gap: 16,
+  },
+  statGroup: {
+    gap: 6,
+  },
+  statGroupHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     gap: 8,
+  },
+  statGroupLabel: {
+    color: colors.ink,
+    fontFamily: fonts.sans,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  statRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    rowGap: 8,
+  },
+  statCell: {
+    flexGrow: 1,
+    flexBasis: 90,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderLeftWidth: 1,
+    borderLeftColor: colors.line,
+  },
+  statCellFirst: {
+    borderLeftWidth: 0,
+    paddingLeft: 0,
+  },
+  statValue: {
+    color: colors.ink,
+    fontFamily: fonts.serif,
+    fontSize: 34,
+    lineHeight: 36,
+  },
+  statCaption: {
+    color: colors.muted,
+    fontFamily: fonts.sans,
+    fontSize: 12,
+  },
+  statsMissing: {
+    color: colors.muted,
+    fontFamily: fonts.sans,
+    fontSize: 13,
+  },
+  refreshLink: {
+    color: colors.ink,
+    fontFamily: fonts.sans,
+    fontSize: 13,
+    fontWeight: '600',
+    borderBottomWidth: 1,
+    borderBottomColor: colors.linkUnderline,
+  },
+  linksBlock: {
+    gap: 10,
   },
   links: {
     flexDirection: 'row',
@@ -569,33 +744,16 @@ const styles = StyleSheet.create({
     paddingTop: 4,
   },
   link: {
-    color: colors.accent,
+    color: colors.ink,
+    fontFamily: fonts.sans,
     fontSize: 15,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.linkUnderline,
-  },
-  activityText: {
-    color: colors.muted,
-    fontSize: 13.5,
-  },
-  statsBlock: {
-    gap: 4,
-  },
-  externalRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 8,
-  },
-  refreshLink: {
-    color: colors.accent,
-    fontSize: 13.5,
-    fontWeight: '600',
+    fontWeight: '500',
     borderBottomWidth: 1,
     borderBottomColor: colors.linkUnderline,
   },
   statsError: {
     color: colors.danger,
+    fontFamily: fonts.sans,
     fontSize: 12.5,
     fontWeight: '600',
   },

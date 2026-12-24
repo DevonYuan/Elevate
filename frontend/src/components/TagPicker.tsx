@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { searchTags } from '../api'
-import { colors } from '../theme'
+import { colors, fonts } from '../theme'
 import type { Tag } from '../types'
 
 type Props = {
@@ -157,14 +157,17 @@ const styles = StyleSheet.create({
   tag: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    backgroundColor: colors.chipBackground,
+    gap: 5,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: 'rgba(255, 255, 255, 0.6)',
     borderRadius: 999,
-    paddingVertical: 2,
-    paddingHorizontal: 9,
+    paddingVertical: 4,
+    paddingHorizontal: 12,
   },
   tagText: {
-    color: colors.chipText,
+    color: colors.ink,
+    fontFamily: fonts.sans,
     fontSize: 12.5,
   },
   tagRemove: {
@@ -173,23 +176,26 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   input: {
+    height: 46,
     borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 8,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
+    borderColor: colors.line,
+    borderRadius: 6,
+    paddingVertical: 0,
+    paddingHorizontal: 16,
     backgroundColor: colors.surface,
-    color: colors.text,
-    fontSize: 15,
+    color: colors.ink,
+    fontFamily: fonts.sans,
+    fontSize: 14,
   },
   hint: {
+    fontFamily: fonts.sans,
     fontSize: 12,
     color: colors.muted,
   },
   results: {
     borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 8,
+    borderColor: colors.line,
+    borderRadius: 6,
     backgroundColor: colors.surface,
     maxHeight: 220,
   },
@@ -213,11 +219,13 @@ const styles = StyleSheet.create({
   },
   optionLabel: {
     flexShrink: 1,
-    color: colors.text,
-    fontSize: 14.4,
+    color: colors.ink,
+    fontFamily: fonts.sans,
+    fontSize: 14,
   },
   facet: {
     color: colors.muted,
+    fontFamily: fonts.sans,
     fontSize: 11,
     textTransform: 'uppercase',
     letterSpacing: 0.4,
@@ -225,12 +233,14 @@ const styles = StyleSheet.create({
   message: {
     paddingVertical: 8,
     paddingHorizontal: 10,
+    fontFamily: fonts.sans,
     fontSize: 13,
     color: colors.muted,
   },
   error: {
     paddingVertical: 8,
     paddingHorizontal: 10,
+    fontFamily: fonts.sans,
     fontSize: 14,
     color: colors.danger,
   },

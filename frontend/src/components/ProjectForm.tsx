@@ -4,7 +4,7 @@ import * as ImagePicker from 'expo-image-picker'
 import Button from './Button'
 import ImageDropZone from './ImageDropZone'
 import TagPicker from './TagPicker'
-import { colors } from '../theme'
+import { colors, fonts } from '../theme'
 import type {
   PendingProjectImage,
   Project,
@@ -355,31 +355,38 @@ function ProjectForm({ initial, submitLabel, onSubmit, onCancel }: Props) {
 const styles = StyleSheet.create({
   form: {
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.line,
     borderRadius: 12,
-    backgroundColor: colors.surface,
-    padding: 22,
-    gap: 14,
+    backgroundColor: colors.card,
+    padding: 24,
+    gap: 16,
   },
   heading: {
-    fontSize: 17.6,
-    fontWeight: '600',
-    color: colors.text,
+    fontFamily: fonts.serif,
+    fontSize: 30,
+    lineHeight: 34,
+    fontWeight: '400',
+    letterSpacing: -0.6,
+    color: colors.ink,
   },
   field: {
-    gap: 5,
+    gap: 6,
   },
   label: {
-    fontSize: 13.6,
-    fontWeight: '500',
-    color: colors.text,
+    fontFamily: fonts.sans,
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.ink,
   },
   imageHint: {
+    fontFamily: fonts.sans,
     fontSize: 12,
+    lineHeight: 18,
     color: colors.muted,
   },
   dropZoneText: {
     color: colors.muted,
+    fontFamily: fonts.sans,
     fontSize: 13,
     textAlign: 'center',
   },
@@ -400,7 +407,9 @@ const styles = StyleSheet.create({
     width: 96,
     height: 96,
     borderRadius: 8,
-    backgroundColor: colors.chipBackground,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.subtleBackground,
   },
   imageRemove: {
     position: 'absolute',
@@ -409,7 +418,7 @@ const styles = StyleSheet.create({
     width: 22,
     height: 22,
     borderRadius: 11,
-    backgroundColor: 'rgba(0, 0, 0, 0.7)',
+    backgroundColor: 'rgba(19, 40, 37, 0.82)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -421,23 +430,26 @@ const styles = StyleSheet.create({
   },
   input: {
     borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 8,
+    borderColor: colors.line,
+    borderRadius: 6,
     paddingVertical: 10,
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
     backgroundColor: colors.surface,
-    color: colors.text,
-    fontSize: 15,
+    color: colors.ink,
+    fontFamily: fonts.sans,
+    fontSize: 14,
   },
   textarea: {
-    minHeight: 110,
+    minHeight: 120,
   },
   error: {
     color: colors.danger,
-    fontSize: 14.4,
+    fontFamily: fonts.sans,
+    fontSize: 14,
   },
   imageError: {
     color: colors.danger,
+    fontFamily: fonts.sans,
     fontSize: 13,
     fontWeight: '600',
   },
