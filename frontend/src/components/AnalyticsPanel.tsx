@@ -114,11 +114,11 @@ function AnalyticsPanel({ initialDays = DEFAULT_DAYS }: Props) {
 
   const summaryCards = data
     ? [
-        { label: 'Visits (all time)', value: data.totalVisits },
-        { label: 'GitHub clicks (all time)', value: data.totalGithubClicks },
-        { label: 'GitHub stars', value: data.totalStars },
-        { label: 'GitHub forks', value: data.totalForks },
-        { label: 'GitHub watchers', value: data.totalWatchers },
+        { key: 'visits', label: 'Visits (all time)', value: data.totalVisits },
+        { key: 'githubClicks', label: 'GitHub clicks (all time)', value: data.totalGithubClicks },
+        { key: 'stars', label: 'GitHub stars', value: data.totalStars },
+        { key: 'forks', label: 'GitHub forks', value: data.totalForks },
+        { key: 'watchers', label: 'GitHub watchers', value: data.totalWatchers },
       ]
     : []
 
@@ -162,7 +162,9 @@ function AnalyticsPanel({ initialDays = DEFAULT_DAYS }: Props) {
           <View style={styles.statsGrid}>
             {summaryCards.map((card) => (
               <View key={card.label} style={styles.statTile}>
-                <Text style={styles.statValue}>{card.value}</Text>
+                <Text testID={`analytics-total-${card.key}`} style={styles.statValue}>
+                  {card.value}
+                </Text>
                 <Text style={styles.statLabel}>{card.label}</Text>
               </View>
             ))}
@@ -176,15 +178,21 @@ function AnalyticsPanel({ initialDays = DEFAULT_DAYS }: Props) {
               <Text style={styles.muted}>Share a project to start collecting analytics.</Text>
             ) : (
               data.projects.map((project) => (
-                <View key={project.id} style={styles.projectRow}>
+                <View key={project.id} testID={`analytics-project-${project.id}`} style={styles.projectRow}>
                   <Text style={styles.projectTitle} numberOfLines={1}>
                     {project.title}
                   </Text>
-                  <Text style={styles.projectMetric}>
+                  <Text
+                    testID={`analytics-project-${project.id}-activity`}
+                    style={styles.projectMetric}
+                  >
                     {project.visits} {project.visits === 1 ? 'visit' : 'visits'} ·{' '}
                     {project.githubClicks} GitHub {project.githubClicks === 1 ? 'click' : 'clicks'}
                   </Text>
-                  <Text style={styles.projectMetric}>
+                  <Text
+                    testID={`analytics-project-${project.id}-github`}
+                    style={styles.projectMetric}
+                  >
                     {project.stars !== null && project.forks !== null && project.watchers !== null
                       ? `${project.stars} ${project.stars === 1 ? 'star' : 'stars'} · ${project.forks} ${
                           project.forks === 1 ? 'fork' : 'forks'

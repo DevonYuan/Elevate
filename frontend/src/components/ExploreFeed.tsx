@@ -101,6 +101,7 @@ function ExploreFeed({ onSelectProject }: Props) {
       </View>
 
       <TextInput
+        accessibilityLabel="Search projects"
         value={query}
         onChangeText={setQuery}
         placeholder="Search projects…"

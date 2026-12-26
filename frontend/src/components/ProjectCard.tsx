@@ -69,11 +69,11 @@ function ProjectCard({
         ))}
       </View>
 
-      <Text style={styles.activityText}>
+      <Text testID={`project-${project.id}-activity`} style={styles.activityText}>
         {activity.summary} · Measured on Elevate
       </Text>
       {githubStats && (
-        <Text style={styles.activityText}>
+        <Text testID={`project-${project.id}-github-stats`} style={styles.activityText}>
           {githubStats.summary} · External (GitHub)
         </Text>
       )}

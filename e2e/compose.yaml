@@ -1,0 +1,21 @@
+# Dedicated, ephemeral PostgreSQL instance for the Elevate E2E stack.
+# Started/stopped by e2e/src/stack/global-setup.ts and global-teardown.ts.
+# The data directory lives in tmpfs so every run starts from a clean database.
+name: elevate-e2e
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: elevate_e2e
+      POSTGRES_USER: elevate
+      POSTGRES_PASSWORD: elevate_e2e_secret
+    ports:
+      - '55432:5432'
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U elevate -d elevate_e2e']
+      interval: 1s
+      timeout: 3s
+      retries: 40

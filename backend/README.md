@@ -116,3 +116,20 @@ Run tests (requires Docker for Testcontainers):
 ```sh
 ./mvnw test
 ```
+
+## End-to-end test profile (`e2e`)
+
+The Playwright E2E stack in [`../e2e`](../e2e/README.md) starts the backend with
+`--spring.profiles.active=e2e`. That profile (`src/main/resources/application-e2e.yml`)
+points the database, OAuth2 provider endpoints, GitHub API base URL and frontend
+URL at local test services (fake GitHub on `127.0.0.1:19090`, dedicated
+`elevate_e2e` PostgreSQL). Rate limits are raised and the storage URL is blank so
+no real external service is reachable.
+
+`config/E2eTestSupportGuard` (only registered under the `e2e` profile) refuses to
+start the application unless `app.test-support.enabled=true`, no
+`prod`/`production` profile is active, the datasource is loopback and named like
+a test database, and every GitHub/auth/frontend/storage URL is loopback. Unit
+tests in `config/E2eTestSupportGuardTests` verify these refusals and that the
+guard bean does not exist outside the `e2e` profile. Do not activate the `e2e`
+profile against real GitHub or production data.

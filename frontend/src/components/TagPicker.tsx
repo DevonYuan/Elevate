@@ -94,6 +94,7 @@ function TagPicker({
       )}
 
       <TextInput
+        accessibilityLabel={placeholder}
         value={query}
         onChangeText={setQuery}
         placeholder={placeholder}

@@ -214,7 +214,48 @@ In the frontend, the signed-in dashboard has an **Analytics** tab (`frontend/src
   - Excess requests receive `429 Too Many Requests`. The limiter is per backend instance; a shared store (for example Redis) would be needed if the backend is scaled horizontally.
 - **Content moderation:** `ProjectContentModeration` rejects project titles/descriptions that contain blocked abusive terms (including attempts to hide them with zero-width characters), repeated-character spam (12+ identical characters in a row), control characters, or more than 3 links. Rejected submissions return `400` with a descriptive message.
 - **Data protection:** Supabase Storage is accessed only with the server-side key; the database denies `anon`/`authenticated` roles on application tables via RLS and revoked grants; anonymous activity is stored only as a salted HMAC of IP + user agent.
-- **Testing:** backend JUnit tests (`./mvnw test`, Testcontainers PostgreSQL) cover services, the GitHub HTTP client, caching, activity deduplication, analytics aggregation, rate limiting, moderation, and MockMvc security/controller behaviour. The frontend is checked with `npm run typecheck`, `npm run lint` and `npm run build`.
+- **Testing:** backend JUnit tests (`./mvnw test`, Testcontainers PostgreSQL) cover services, the GitHub HTTP client, caching, activity deduplication, analytics aggregation, rate limiting, moderation, and MockMvc security/controller behaviour. The frontend is checked with `npm run typecheck`, `npm run lint` and `npm run build`. A multi-user Playwright end-to-end framework lives in [`e2e/`](e2e/README.md).
+
+## Multi-User End-to-End Testing (Playwright)
+
+The `e2e/` package runs the real Spring Boot backend and the exported Expo web
+frontend against a dedicated local PostgreSQL database (`elevate_e2e`) and a
+loopback fake GitHub server, using isolated Playwright browser contexts for each
+student account.
+
+```sh
+cd e2e
+npm install
+npm test
+```
+
+See [`e2e/README.md`](e2e/README.md) for prerequisites, environment variables,
+test coverage and artifacts. Key properties:
+
+- **Isolated accounts:** each test opens independent browser contexts (separate
+  cookies/sessions) and signs in through a mocked GitHub OAuth flow that issues
+  identities matching seeded users. No real GitHub credentials are used.
+- **Mocked GitHub:** the fake GitHub server (`127.0.0.1:19090`) implements the
+  OAuth2 authorization-code flow, repository stats with ETags, starring and
+  watching (REST + GraphQL), and a control API for stats, failures and events.
+  Browser contexts block all non-localhost network traffic.
+- **Dedicated data:** an ephemeral PostgreSQL container (`elevate_e2e`, `tmpfs`
+  data) is never shared with development or production; it is truncated and
+  re-seeded with deterministic users and projects before every test, while
+  Flyway still manages the schema.
+- **Production safety:** the backend `e2e` Spring profile points all GitHub and
+  OAuth endpoints at loopback and is guarded by `E2eTestSupportGuard`, which
+  refuses to start unless the database is a dedicated local test database and
+  every external endpoint is loopback. The guard bean and `application-e2e.yml`
+  are never loaded outside the `e2e` profile.
+- **Failure artifacts:** Playwright retains traces, screenshots and videos on
+  failure; the fixtures additionally capture browser console/page errors, failed
+  requests, per-context screenshots, `error-log.json` and backend log tails.
+- **Scenarios:** project creation, discovery/search/tag filtering, sharing
+  across users, starring/watching and removing support, GitHub stats and
+  analytics synchronization, duplicate/idempotent actions, concurrent
+  interactions, authorization failures, and frontend-to-backend-to-database
+  statistics consistency.
 
 ## Hosting and Deployment Requirements
 

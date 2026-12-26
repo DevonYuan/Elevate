@@ -1,0 +1,23 @@
+{
+  "name": "elevate-e2e",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Multi-user end-to-end testing framework for Elevate (Playwright)",
+  "scripts": {
+    "test": "playwright test",
+    "test:headed": "playwright test --headed",
+    "test:ui": "playwright test --ui",
+    "test:debug": "playwright test --debug",
+    "test:smoke": "playwright test src/tests/multi-user-sessions.spec.ts",
+    "typecheck": "tsc --noEmit",
+    "fake-github": "node src/fake-github/server.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^24.0.0",
+    "@types/pg": "^8.15.5",
+    "pg": "^8.16.3",
+    "typescript": "~6.0.3"
+  }
+}

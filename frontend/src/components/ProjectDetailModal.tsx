@@ -270,7 +270,7 @@ function ProjectDetailModal({ project, onClose, signedIn = false }: Props) {
         />
         <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']} pointerEvents="box-none">
           {active && (
-            <View style={styles.panel} accessibilityViewIsModal>
+            <View testID="project-detail-modal" style={styles.panel} accessibilityViewIsModal>
               <View style={styles.panelHeader}>
                 <Text style={styles.panelLabel}>Project</Text>
                 <Pressable
@@ -345,18 +345,19 @@ function ProjectDetailModal({ project, onClose, signedIn = false }: Props) {
 
                 <View style={styles.statsBlock}>
                   {activity && (
-                    <Text style={styles.activityText}>
+                    <Text testID="detail-activity-summary" style={styles.activityText}>
                       {activity.summary} · Measured on Elevate
                     </Text>
                   )}
                   <View style={styles.externalRow}>
-                    <Text style={styles.activityText}>
+                    <Text testID="detail-github-summary" style={styles.activityText}>
                       {githubStats
                         ? `${githubStats.summary} · External (GitHub)`
                         : 'GitHub stats unavailable · External (GitHub)'}
                     </Text>
                     {signedIn && (
                       <Pressable
+                        testID="refresh-github-stats"
                         accessibilityRole="button"
                         accessibilityLabel="Refresh GitHub stats"
                         onPress={() => void handleRefreshGitHubStats()}
@@ -387,6 +388,7 @@ function ProjectDetailModal({ project, onClose, signedIn = false }: Props) {
                     {signedIn && (
                       <>
                         <Button
+                          testID="star-toggle"
                           label={
                             supportPending === 'star'
                               ? 'Updating star…'
@@ -399,6 +401,7 @@ function ProjectDetailModal({ project, onClose, signedIn = false }: Props) {
                           disabled={supportPending !== null}
                         />
                         <Button
+                          testID="watch-toggle"
                           label={
                             supportPending === 'watch'
                               ? 'Updating watch…'

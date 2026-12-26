@@ -219,6 +219,7 @@ function ProjectForm({ initial, submitLabel, onSubmit, onCancel }: Props) {
       <View style={styles.field}>
         <Text style={styles.label}>Title</Text>
         <TextInput
+          accessibilityLabel="Project title"
           value={title}
           onChangeText={setTitle}
           maxLength={120}
@@ -231,6 +232,7 @@ function ProjectForm({ initial, submitLabel, onSubmit, onCancel }: Props) {
       <View style={styles.field}>
         <Text style={styles.label}>Description</Text>
         <TextInput
+          accessibilityLabel="Project description"
           value={description}
           onChangeText={setDescription}
           maxLength={2000}
@@ -246,6 +248,7 @@ function ProjectForm({ initial, submitLabel, onSubmit, onCancel }: Props) {
       <View style={styles.field}>
         <Text style={styles.label}>GitHub repository URL</Text>
         <TextInput
+          accessibilityLabel="GitHub repository URL"
           value={githubUrl}
           onChangeText={setGithubUrl}
           keyboardType="url"

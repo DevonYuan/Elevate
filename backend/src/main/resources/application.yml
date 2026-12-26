@@ -3,6 +3,11 @@ spring:
     name: elevate-backend
   config:
     import: optional:file:./.env[.properties]
+  web:
+    error:
+      # Spring Boot 4 moved server.error.include-message here; the frontend
+      # displays the backend reason messages for failed requests.
+      include-message: always
   servlet:
     multipart:
       max-file-size: 8MB
@@ -76,8 +81,6 @@ app:
 
 server:
   port: ${SERVER_PORT:8080}
-  error:
-    include-message: always
 
 management:
   endpoints:

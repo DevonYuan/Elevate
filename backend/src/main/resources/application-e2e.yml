@@ -1,0 +1,52 @@
+# Dedicated end-to-end test profile for the Playwright multi-user test stack.
+#
+# This file is only loaded when the `e2e` Spring profile is active, and it is
+# protected by E2eTestSupportGuard, which refuses to start the backend unless:
+#   - the database is a dedicated local test database (name contains e2e/test),
+#   - all GitHub OAuth/API endpoints point at the local fake GitHub server,
+#   - the frontend URL and any configured storage URL are loopback addresses,
+#   - no production profile is active.
+#
+# Never point these values at real GitHub, real Supabase, or production data.
+spring:
+  datasource:
+    url: ${E2E_DATABASE_URL:jdbc:postgresql://localhost:55432/elevate_e2e}
+    username: ${E2E_DATABASE_USER:elevate}
+    password: ${E2E_DATABASE_PASSWORD:elevate_e2e_secret}
+  security:
+    oauth2:
+      client:
+        registration:
+          github:
+            client-id: ${E2E_GITHUB_CLIENT_ID:elevate-e2e-client}
+            client-secret: ${E2E_GITHUB_CLIENT_SECRET:elevate-e2e-client-secret}
+            redirect-uri: ${E2E_GITHUB_REDIRECT_URI:http://localhost:18080/login/oauth2/code/github}
+        provider:
+          github:
+            authorization-uri: ${E2E_GITHUB_AUTHORIZATION_URI:http://127.0.0.1:19090/login/oauth/authorize}
+            token-uri: ${E2E_GITHUB_TOKEN_URI:http://127.0.0.1:19090/login/oauth/access_token}
+            user-info-uri: ${E2E_GITHUB_USER_INFO_URI:http://127.0.0.1:19090/user}
+app:
+  frontend-url: ${E2E_FRONTEND_URL:http://localhost:18081/}
+  storage:
+    supabase-url: ${E2E_SUPABASE_URL:}
+    service-role-key: ${E2E_SUPABASE_SERVICE_ROLE_KEY:}
+    bucket: ${E2E_SUPABASE_STORAGE_BUCKET:project-images-e2e}
+  activity:
+    hash-salt: ${ACTIVITY_HASH_SALT:elevate-e2e-activity-salt}
+  github:
+    api-base-url: ${E2E_GITHUB_API_BASE_URL:http://127.0.0.1:19090}
+    api-token: ""
+    webhook-secret: ""
+    stats-ttl: ${E2E_GITHUB_STATS_TTL:PT10M}
+  rate-limit:
+    # High limits so concurrency specs are not throttled by local traffic across tests.
+    activity-per-minute: ${E2E_ACTIVITY_RATE_LIMIT_PER_MINUTE:1000}
+    github-refresh-per-hour: ${E2E_GITHUB_REFRESH_RATE_LIMIT_PER_HOUR:1000}
+    github-star-status-per-minute: ${E2E_GITHUB_STAR_STATUS_RATE_LIMIT_PER_MINUTE:1000}
+    github-star-per-minute: ${E2E_GITHUB_STAR_RATE_LIMIT_PER_MINUTE:1000}
+    github-watch-per-minute: ${E2E_GITHUB_WATCH_RATE_LIMIT_PER_MINUTE:1000}
+  test-support:
+    enabled: true
+server:
+  port: ${E2E_BACKEND_PORT:18080}

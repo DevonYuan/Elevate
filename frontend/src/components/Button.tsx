@@ -9,6 +9,7 @@ type Props = {
   variant?: Variant
   disabled?: boolean
   style?: StyleProp<ViewStyle>
+  testID?: string
 }
 
 const variantStyles: Record<Variant, ViewStyle> = {
@@ -37,9 +38,10 @@ const labelStyles: Record<Variant, { color: string }> = {
   ghostDanger: { color: colors.danger },
 }
 
-function Button({ label, onPress, variant = 'primary', disabled = false, style }: Props) {
+function Button({ label, onPress, variant = 'primary', disabled = false, style, testID }: Props) {
   return (
     <Pressable
+      testID={testID}
       accessibilityRole="button"
       accessibilityState={{ disabled }}
       disabled={disabled}
