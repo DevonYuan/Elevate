@@ -12,6 +12,7 @@ contexts for each student account.
 | Multiple independent authenticated student accounts with isolated browser contexts | `src/tests/multi-user-sessions.spec.ts`, `src/support/session.ts` |
 | Dedicated test database with seeded users and projects | `src/stack/stack.ts`, `src/db/database.ts`, `src/data/seed.ts`, `compose.yaml` |
 | Mocked GitHub OAuth and GitHub REST/GraphQL APIs | `src/fake-github/server.mjs`, `backend/src/main/resources/application-e2e.yml` |
+| Native mobile browser-assisted sign-in (polling + bearer session) | `src/tests/mobile-auth.spec.ts` |
 | Project creation, discovery, sharing, supporting, removing support, analytics sync | `project-creation.spec.ts`, `discovery-sharing.spec.ts`, `support-actions.spec.ts`, `analytics-sync.spec.ts` |
 | Concurrent interactions, duplicate actions, authorization failures | `concurrency.spec.ts`, `support-actions.spec.ts`, `authorization.spec.ts` |
 | Frontend statistics verified against backend API and database rows | `analytics-sync.spec.ts`, `project-creation.spec.ts`, `discovery-sharing.spec.ts` |
@@ -22,7 +23,7 @@ contexts for each student account.
 
 ## Test inventory
 
-`npm test` runs 19 Playwright tests across 7 spec files (sequentially, see
+`npm test` runs 20 Playwright tests across 8 spec files (sequentially, see
 [Notes and limitations](#notes-and-limitations)):
 
 | Spec | Tests | What it verifies |
@@ -34,6 +35,7 @@ contexts for each student account.
 | `src/tests/analytics-sync.spec.ts` | 2 | Frontend analytics/card stats match the backend API and SQL rows across users; refresh resynchronizes stats after external changes; duplicate visits/clicks across page loads collapse to one row per user/type. |
 | `src/tests/concurrency.spec.ts` | 3 | Two members starring simultaneously produce both stars with no lost updates; concurrent duplicate activity requests collapse to one row per user/type; concurrent project creation by different users stays isolated. |
 | `src/tests/authorization.spec.ts` | 5 | Unauthenticated 401s and anonymous UI restrictions; non-owner update/delete/image 403s and 404s; free vs premium project limits; mocked GitHub 401/403 and expired-token failures; per-member analytics isolation. |
+| `src/tests/mobile-auth.spec.ts` | 1 | Mobile sign-in start → browser GitHub OAuth (`/api/auth/mobile/authorize`) → poll completion returns a bearer token; bearer auth works on `/api/auth/me` and `/api/me/analytics`; logout revokes the token; completed attempts are single-use. |
 
 ## How it works
 
@@ -120,7 +122,7 @@ contexts for each student account.
 cd e2e
 npm install
 npx playwright install chromium   # one-time browser download (if not already cached)
-npm test                 # headless, full suite (19 tests)
+npm test                 # headless, full suite (20 tests)
 npm run test:smoke       # session isolation spec only
 npm run test:headed      # watch the browser
 npm run test:ui          # Playwright UI mode
@@ -287,8 +289,9 @@ Per-service logs: `artifacts/backend.log`, `artifacts/fake-github.log`,
 
 ## Related test suites
 
-- **Backend JUnit/Testcontainers tests:** `cd backend && ./mvnw test` — includes
-  `E2eTestSupportGuardTests` (13 tests) for the E2E safety interlock. See
+- **Backend JUnit/Testcontainers tests:** `cd backend && ./mvnw test` — 99 tests,
+  including `E2eTestSupportGuardTests` (13 tests) for the E2E safety interlock
+  and `MobileAuthControllerTests` (5 tests) for mobile sign-in. See
   [`backend/README.md#testing`](../backend/README.md#testing).
 - **Frontend static checks:** `cd frontend && npm run typecheck && npm run lint
   && npm run build`. See [`frontend/README.md#testing`](../frontend/README.md#testing).

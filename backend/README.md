@@ -37,6 +37,46 @@ To refresh cached star/watcher counts from GitHub webhooks, create and install a
 - Current user: `GET /api/auth/me`
 - Sign out: `POST /api/auth/logout`
 
+## Mobile sign-in (`/api/auth/mobile`)
+
+Native apps cannot rely on browser session cookies, so sign-in uses a short-lived
+polling flow and bearer session tokens:
+
+1. `POST /api/auth/mobile/start` (public) creates a 5-minute login attempt and
+   returns `{ loginId, loginUrl, expiresInSeconds }`. `loginUrl` is built from
+   the request host, so it is reachable from a phone using the computer's LAN
+   address.
+2. The app opens `loginUrl` in a browser. `GET /api/auth/mobile/authorize?loginId=...`
+   (public) stores the attempt in the browser session and redirects to
+   `/oauth2/authorization/github` (the normal GitHub OAuth2 flow).
+3. On the OAuth callback, `MobileOAuth2SuccessHandler` marks the attempt
+   completed with the member's GitHub access token and redirects to
+   `GET /api/auth/mobile/done` (a small HTML confirmation page).
+   `MobileOAuth2FailureHandler` records a failed attempt; non-mobile browser
+   sessions keep the existing `FRONTEND_URL` redirects.
+4. `POST /api/auth/mobile/poll` (public) returns
+   `{ status: pending|completed|failed|expired }`. Completed attempts are
+   single-use and return `{ status: completed, token, user }`.
+5. Send `Authorization: Bearer <token>` on API requests.
+   `MobileBearerTokenAuthenticationFilter` maps the token to the member's GitHub
+   id, and `GitHubAccessTokenProvider` reuses the stored GitHub access token for
+   star/watch/support actions. `POST /api/auth/logout` revokes the bearer token
+   as well as clearing browser session auth.
+
+Mobile login/session state is held in memory (`MobileAuthService`): login
+attempts expire after `MOBILE_LOGIN_TTL` (default `PT5M`) and bearer sessions
+after `MOBILE_SESSION_TTL` (default `P7D`; restarting the backend signs mobile
+members out). For phone testing, the GitHub OAuth App callback URL and
+`GITHUB_REDIRECT_URI` must point at a host the phone can reach (the computer's
+LAN IP or an HTTPS tunnel), not localhost. `CORS_ALLOWED_ORIGINS` (optional
+comma-separated list, `app.cors.allowed-origins`) adds extra web origins for
+phone-browser/Expo web use; `Authorization` is an allowed CORS header.
+
+Covered by `MobileAuthControllerTests` (5 tests): start/authorize/poll
+lifecycle, bearer API auth and logout revocation, stored GitHub token forwarding
+for support actions and analytics, OAuth success/failure handlers, and
+invalid/expired/failed attempts.
+
 ## Projects API
 
 - `GET /api/projects` – list/filter projects (public; supports `q`, `tags`, `page`, `size`)
@@ -117,7 +157,7 @@ Backend tests live in `src/test/java` and use JUnit 5, Spring Boot Test, AssertJ
 and MockMvc.
 
 ```sh
-./mvnw test                                              # full suite (94 tests; requires Docker for Testcontainers)
+./mvnw test                                              # full suite (99 tests; requires Docker for Testcontainers)
 ./mvnw -Dtest=E2eTestSupportGuardTests test              # guard unit tests only (no Docker needed)
 ./mvnw -Dtest=ProjectSecurityTests test                  # single test class
 ./mvnw -Dtest=ProjectSecurityTests#onlyOwnerCanModifyProject test  # single test method
@@ -133,8 +173,9 @@ and MockMvc.
 - **Coverage areas:** `user/*`, `project/*` (creation, tags, moderation, images,
   ownership/security), `community/*` (activity deduplication, rate limiting,
   analytics), `integration/*` (GitHub REST/GraphQL client, stats caching/ETags,
-  star/watch endpoints, webhook HMAC verification), `config/RateLimiterTests`
-  and `config/E2eTestSupportGuardTests`.
+  star/watch endpoints, webhook HMAC verification), `auth/MobileAuthControllerTests`
+  (mobile sign-in polling, bearer sessions and OAuth handlers),
+  `config/RateLimiterTests` and `config/E2eTestSupportGuardTests`.
 - **E2E safety guard tests:** `config/E2eTestSupportGuardTests` contains 13 unit
   tests verifying that `E2eTestSupportGuard` refuses unsafe configuration
   (production profile active, remote database host, database not named as a

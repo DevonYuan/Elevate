@@ -28,7 +28,9 @@
         {
           "photosPermission": "Allow Elevate to access your photos so you can attach images to your projects."
         }
-      ]
+      ],
+      "expo-web-browser",
+      "expo-secure-store"
     ]
   }
 }

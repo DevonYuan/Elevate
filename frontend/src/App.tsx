@@ -20,6 +20,7 @@ import {
   getMe,
   getProfile,
   logout,
+  signInWithGitHubMobile,
   updateProject,
   uploadProjectImage,
 } from './api'
@@ -39,16 +40,6 @@ type SessionState =
 
 type MainView = 'projects' | 'explore' | 'analytics'
 
-function openSignIn() {
-  if (Platform.OS === 'web') {
-    window.location.assign(GITHUB_LOGIN_URL)
-  } else {
-    void Linking.openURL(GITHUB_LOGIN_URL).catch(() => {
-      // Ignore failures launching the browser.
-    })
-  }
-}
-
 function confirmDelete(): Promise<boolean> {
   const message = 'Delete this project? This cannot be undone.'
   if (Platform.OS === 'web') {
@@ -67,6 +58,8 @@ function App() {
   const [profile, setProfile] = useState<UserProfile | null>(null)
   const [profileError, setProfileError] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+  const [signingIn, setSigningIn] = useState(false)
+  const [signInError, setSignInError] = useState<string | null>(null)
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
@@ -120,6 +113,25 @@ function App() {
     }
   }, [login])
 
+  async function handleSignIn() {
+    if (signingIn) return
+    setSignInError(null)
+    if (Platform.OS === 'web') {
+      window.location.assign(GITHUB_LOGIN_URL)
+      return
+    }
+    setSigningIn(true)
+    try {
+      const user = await signInWithGitHubMobile()
+      setSession({ status: 'signed-in', login: user.githubLogin })
+      setProfile(null)
+    } catch (err) {
+      setSignInError(err instanceof Error ? err.message : 'Unable to sign in with GitHub.')
+    } finally {
+      setSigningIn(false)
+    }
+  }
+
   async function handleSignOut() {
     try {
       await logout()
@@ -133,6 +145,7 @@ function App() {
     setView('projects')
     setSelectedProject(null)
     setActionError(null)
+    setSignInError(null)
   }
 
   async function applyImageChanges(projectId: string, changes: ProjectImageChanges) {
@@ -207,7 +220,18 @@ function App() {
                     Share what you build, discover what others are creating, and help student projects
                     reach more people.
                   </Text>
-                  <Button label="Sign in with GitHub" onPress={openSignIn} style={styles.landingButton} />
+                  <Button
+                    label={signingIn ? 'Waiting for GitHub sign-in…' : 'Sign in with GitHub'}
+                    onPress={() => void handleSignIn()}
+                    disabled={signingIn}
+                    style={styles.landingButton}
+                  />
+                  {signingIn && (
+                    <Text style={styles.landingCopy}>
+                      Complete GitHub sign-in in the browser, then return to Elevate.
+                    </Text>
+                  )}
+                  {signInError && <Text style={styles.formError}>{signInError}</Text>}
                 </View>
                 <View style={styles.publicExplore}>
                   <ExploreFeed onSelectProject={setSelectedProject} />

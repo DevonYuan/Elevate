@@ -20,25 +20,33 @@ public class GitHubAccessTokenProvider {
 
 	private final OAuth2AuthorizedClientRepository authorizedClients;
 
-	public GitHubAccessTokenProvider(OAuth2AuthorizedClientRepository authorizedClients) {
+	private final MobileAuthService mobileAuth;
+
+	public GitHubAccessTokenProvider(OAuth2AuthorizedClientRepository authorizedClients,
+			MobileAuthService mobileAuth) {
 		this.authorizedClients = authorizedClients;
+		this.mobileAuth = mobileAuth;
 	}
 
 	public String accessToken(Authentication authentication, HttpServletRequest request) {
-		if (!(authentication instanceof OAuth2AuthenticationToken oauth)) {
-			return null;
+		if (authentication instanceof OAuth2AuthenticationToken oauth) {
+			String registrationId = oauth.getAuthorizedClientRegistrationId();
+			if (registrationId == null || registrationId.isBlank()) {
+				registrationId = DEFAULT_REGISTRATION_ID;
+			}
+			OAuth2AuthorizedClient client = authorizedClients.loadAuthorizedClient(registrationId, authentication,
+					request);
+			if (client == null) {
+				return null;
+			}
+			OAuth2AccessToken token = client.getAccessToken();
+			return token == null ? null : token.getTokenValue();
 		}
-		String registrationId = oauth.getAuthorizedClientRegistrationId();
-		if (registrationId == null || registrationId.isBlank()) {
-			registrationId = DEFAULT_REGISTRATION_ID;
+		if (authentication != null && authentication.isAuthenticated()
+				&& authentication.getCredentials() instanceof String bearerToken) {
+			return mobileAuth.githubAccessToken(bearerToken).orElse(null);
 		}
-		OAuth2AuthorizedClient client = authorizedClients.loadAuthorizedClient(registrationId, authentication,
-				request);
-		if (client == null) {
-			return null;
-		}
-		OAuth2AccessToken token = client.getAccessToken();
-		return token == null ? null : token.getTokenValue();
+		return null;
 	}
 
 }

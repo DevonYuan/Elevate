@@ -84,7 +84,32 @@ Run the web app:
 npm run dev          # or: npm run web
 ```
 
-The Expo web app runs at http://localhost:8081 and calls the backend at http://localhost:8080 by default. To point it elsewhere, set `EXPO_PUBLIC_API_URL` in `frontend/.env.local` (or your shell). Other commands: `npm run typecheck`, `npm run lint`, and `npm run build` (type-check plus a static web export to `frontend/dist`). See [`frontend/README.md`](frontend/README.md) for the dependency list, scripts, and future mobile notes.
+The Expo web app runs at http://localhost:8081 and calls the backend at http://localhost:8080 by default. To point it elsewhere, set `EXPO_PUBLIC_API_URL` in `frontend/.env.local` (or your shell). Other commands: `npm run typecheck`, `npm run lint`, and `npm run build` (type-check plus a static web export to `frontend/dist`). See [`frontend/README.md`](frontend/README.md) for the dependency list, scripts, and mobile development notes.
+
+### Mobile (Expo Go on a phone)
+
+Native sign-in cannot use `localhost` or browser session cookies. On a physical
+phone the app talks to the backend over your computer's LAN address and signs in
+through a browser-assisted flow that issues a bearer session token:
+
+1. Put the phone and computer on the same Wi-Fi network, then run
+   `node scripts/mobile-dev.mjs` to print the LAN IP and the exact callback URL.
+2. Set the GitHub OAuth App **Authorization callback URL** and
+   `GITHUB_REDIRECT_URI` in `backend/.env` to
+   `http://<LAN-IP>:8080/login/oauth2/code/github`. GitHub OAuth Apps store only
+   one callback URL — switch it back to localhost for desktop-only work, or use
+   an HTTPS tunnel. Start the backend (`cd backend && ./mvnw spring-boot:run`)
+   and Expo (`cd frontend && npx expo start`), then open the app in Expo Go
+   (SDK 58). The app derives `http://<LAN-IP>:8080` from the Metro host
+   automatically; override with `EXPO_PUBLIC_API_URL` if needed.
+3. Tap **Sign in with GitHub**. The in-app browser completes the GitHub OAuth
+   flow through `/api/auth/mobile/*`; the app polls and stores the returned
+   bearer token with `expo-secure-store`.
+
+Mobile bearer sessions are in memory with a 7-day TTL (restarting the backend
+signs mobile members out). The phone-browser option (Expo web) and full details
+are in [`frontend/README.md`](frontend/README.md#mobile-development-expo-go-on-a-phone);
+the backend flow is documented in [`backend/README.md`](backend/README.md#mobile-sign-in-apiauthmobile).
 
 ## Tag Library
 
@@ -225,9 +250,9 @@ In the frontend, the signed-in dashboard has an **Analytics** tab (`frontend/src
 | Frontend static checks | `frontend/` | `cd frontend && npm run typecheck && npm run lint && npm run build` | Node 20+ |
 | Multi-user E2E (Playwright) | `e2e/` | `cd e2e && npm install && npx playwright install chromium && npm test` | Node 20+, Java 21+, Docker (or `E2E_DATABASE_URL`), frontend dependencies installed |
 
-- **Backend:** 94 JUnit tests across 22 test classes cover services, repositories, the GitHub HTTP client, repository stats caching, activity deduplication, personal analytics, rate limiting, moderation, GitHub star/watch actions, webhooks and MockMvc security/controller behaviour. Integration tests use an ephemeral PostgreSQL Testcontainer (`TestcontainersConfiguration`), `InMemoryGitHubClient` and `InMemoryStorageService`. `E2eTestSupportGuardTests` (13 tests, no Docker required) verifies the E2E profile's production-safety guard, including refusal of remote databases, production profiles, real GitHub endpoints and non-local storage/frontend URLs, and confirms the guard bean does not exist outside the `e2e` profile. See [`backend/README.md`](backend/README.md#testing).
+- **Backend:** 99 JUnit tests across 23 test classes cover services, repositories, the GitHub HTTP client, repository stats caching, activity deduplication, personal analytics, rate limiting, moderation, GitHub star/watch actions, webhooks, mobile sign-in (`MobileAuthControllerTests`) and MockMvc security/controller behaviour. Integration tests use an ephemeral PostgreSQL Testcontainer (`TestcontainersConfiguration`), `InMemoryGitHubClient` and `InMemoryStorageService`. `E2eTestSupportGuardTests` (13 tests, no Docker required) verifies the E2E profile's production-safety guard, including refusal of remote databases, production profiles, real GitHub endpoints and non-local storage/frontend URLs, and confirms the guard bean does not exist outside the `e2e` profile. See [`backend/README.md`](backend/README.md#testing).
 - **Frontend:** there is no standalone frontend unit-test runner; `npm run typecheck`, `npm run lint` and `npm run build` validate TypeScript, lint rules and the static Expo web export. Component accessibility labels and `testID` hooks exist for the E2E tests; see [`frontend/README.md`](frontend/README.md#testing) for the hook list.
-- **E2E:** the Playwright suite (19 tests in 7 spec files) runs the real backend and exported frontend against the dedicated test database and fake GitHub. See [`e2e/README.md`](e2e/README.md) for the test inventory, architecture, environment variables and failure artifacts.
+- **E2E:** the Playwright suite (20 tests in 8 spec files) runs the real backend and exported frontend against the dedicated test database and fake GitHub, including the mobile browser-assisted sign-in flow (`mobile-auth.spec.ts`). See [`e2e/README.md`](e2e/README.md) for the test inventory, architecture, environment variables and failure artifacts.
 
 ### Multi-User End-to-End Testing (Playwright)
 
