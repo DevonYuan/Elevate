@@ -111,11 +111,39 @@ Images are stored in a public Supabase Storage bucket named `project-images` and
 
 The bucket must allow public reads and can be created via the Storage API or Supabase Dashboard with a 5 MB file size limit and `image/jpeg`, `image/png`, `image/webp`, `image/gif` allowed MIME types. The backend uploads/deletes objects with the service role key; no Storage RLS policies are needed because clients never access the bucket directly for writes.
 
-Run tests (requires Docker for Testcontainers):
+## Testing
+
+Backend tests live in `src/test/java` and use JUnit 5, Spring Boot Test, AssertJ
+and MockMvc.
 
 ```sh
-./mvnw test
+./mvnw test                                              # full suite (94 tests; requires Docker for Testcontainers)
+./mvnw -Dtest=E2eTestSupportGuardTests test              # guard unit tests only (no Docker needed)
+./mvnw -Dtest=ProjectSecurityTests test                  # single test class
+./mvnw -Dtest=ProjectSecurityTests#onlyOwnerCanModifyProject test  # single test method
 ```
+
+- **Test infrastructure:** `TestcontainersConfiguration` provides an ephemeral
+  PostgreSQL container (`@ServiceConnection`), an `InMemoryStorageService` and
+  an `InMemoryGitHubClient` double. Integration tests use `@SpringBootTest`,
+  `@ActiveProfiles("test")` and (for web tests) `@AutoConfigureMockMvc`; the
+  `test` profile overrides GitHub OAuth credentials in
+  `src/test/resources/application-test.yml`. No real GitHub or Supabase calls
+  are made.
+- **Coverage areas:** `user/*`, `project/*` (creation, tags, moderation, images,
+  ownership/security), `community/*` (activity deduplication, rate limiting,
+  analytics), `integration/*` (GitHub REST/GraphQL client, stats caching/ETags,
+  star/watch endpoints, webhook HMAC verification), `config/RateLimiterTests`
+  and `config/E2eTestSupportGuardTests`.
+- **E2E safety guard tests:** `config/E2eTestSupportGuardTests` contains 13 unit
+  tests verifying that `E2eTestSupportGuard` refuses unsafe configuration
+  (production profile active, remote database host, database not named as a
+  test database, real GitHub OAuth/API endpoints, non-local frontend/storage
+  URLs, test-support flag disabled) and that the guard bean is absent outside
+  the `e2e` profile.
+- **Browser-level coverage:** the multi-user Playwright suite in
+  [`../e2e`](../e2e/README.md) exercises end-to-end flows against the real
+  backend. The `e2e` Spring profile below is only used by that stack.
 
 ## End-to-end test profile (`e2e`)
 
@@ -124,7 +152,10 @@ The Playwright E2E stack in [`../e2e`](../e2e/README.md) starts the backend with
 points the database, OAuth2 provider endpoints, GitHub API base URL and frontend
 URL at local test services (fake GitHub on `127.0.0.1:19090`, dedicated
 `elevate_e2e` PostgreSQL). Rate limits are raised and the storage URL is blank so
-no real external service is reachable.
+no real external service is reachable. Environment overrides are documented in
+`e2e/README.md`; the backend process runs from the repository's `e2e/` directory
+so `backend/.env` is not imported, and GitHub/Supabase env values are blanked in
+its environment.
 
 `config/E2eTestSupportGuard` (only registered under the `e2e` profile) refuses to
 start the application unless `app.test-support.enabled=true`, no

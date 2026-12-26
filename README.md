@@ -41,7 +41,7 @@ The application will initially use a modular monolith, with a React frontend com
 
 ## Running Locally
 
-Prerequisites: Java 21+ (the Maven wrapper is included), Node.js 20+ and npm, a Supabase project, a GitHub **OAuth App** for sign-in, starring and watching, and a GitHub **App** for webhooks. Docker is only required to run the backend tests (Testcontainers). No global Expo CLI install is required — Expo runs through `npx` and the npm scripts. Xcode and Android Studio are only needed later if you want to run native iOS/Android builds.
+Prerequisites: Java 21+ (the Maven wrapper is included), Node.js 20+ and npm, a Supabase project, a GitHub **OAuth App** for sign-in, starring and watching, and a GitHub **App** for webhooks. Docker is required to run backend tests (Testcontainers) and the multi-user E2E stack (or point `E2E_DATABASE_URL` at a local dedicated test PostgreSQL). No global Expo CLI install is required — Expo runs through `npx` and the npm scripts. Xcode and Android Studio are only needed later if you want to run native iOS/Android builds.
 
 ### Backend
 
@@ -62,7 +62,7 @@ cd backend
 - For project images, also set `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and optionally `SUPABASE_STORAGE_BUCKET` (default `project-images`) in `backend/.env`.
 - Supabase's direct database host is IPv6-only; if your network lacks IPv6, use the session pooler connection details (host `aws-<n>-<region>.pooler.supabase.com`, port `5432`, user `postgres.<project-ref>`).
 
-Run backend tests (requires Docker):
+Run backend tests (requires Docker; see [Testing](#testing) for all test layers):
 
 ```sh
 cd backend
@@ -214,9 +214,22 @@ In the frontend, the signed-in dashboard has an **Analytics** tab (`frontend/src
   - Excess requests receive `429 Too Many Requests`. The limiter is per backend instance; a shared store (for example Redis) would be needed if the backend is scaled horizontally.
 - **Content moderation:** `ProjectContentModeration` rejects project titles/descriptions that contain blocked abusive terms (including attempts to hide them with zero-width characters), repeated-character spam (12+ identical characters in a row), control characters, or more than 3 links. Rejected submissions return `400` with a descriptive message.
 - **Data protection:** Supabase Storage is accessed only with the server-side key; the database denies `anon`/`authenticated` roles on application tables via RLS and revoked grants; anonymous activity is stored only as a salted HMAC of IP + user agent.
-- **Testing:** backend JUnit tests (`./mvnw test`, Testcontainers PostgreSQL) cover services, the GitHub HTTP client, caching, activity deduplication, analytics aggregation, rate limiting, moderation, and MockMvc security/controller behaviour. The frontend is checked with `npm run typecheck`, `npm run lint` and `npm run build`. A multi-user Playwright end-to-end framework lives in [`e2e/`](e2e/README.md).
+- **Testing:** three layers cover the app: backend JUnit/Testcontainers tests (`backend/src/test/java`), frontend type-check/lint/export checks, and multi-user Playwright E2E tests (`e2e/`). Backend tests include `E2eTestSupportGuardTests`, which verifies the E2E profile cannot start against production endpoints or databases and is absent outside the `e2e` profile. See [Testing](#testing) below for commands and coverage.
 
-## Multi-User End-to-End Testing (Playwright)
+## Testing
+
+| Layer | Location | Command | Requirements |
+| --- | --- | --- | --- |
+| Backend unit, controller, security and integration tests (JUnit + Testcontainers PostgreSQL) | `backend/src/test/java` | `cd backend && ./mvnw test` | Java 21+, Docker |
+| E2E safety guard unit tests (no Docker needed) | `backend/src/test/java/com/elevate/backend/config/E2eTestSupportGuardTests.java` | `cd backend && ./mvnw -Dtest=E2eTestSupportGuardTests test` | Java 21+ |
+| Frontend static checks | `frontend/` | `cd frontend && npm run typecheck && npm run lint && npm run build` | Node 20+ |
+| Multi-user E2E (Playwright) | `e2e/` | `cd e2e && npm install && npx playwright install chromium && npm test` | Node 20+, Java 21+, Docker (or `E2E_DATABASE_URL`), frontend dependencies installed |
+
+- **Backend:** 94 JUnit tests across 22 test classes cover services, repositories, the GitHub HTTP client, repository stats caching, activity deduplication, personal analytics, rate limiting, moderation, GitHub star/watch actions, webhooks and MockMvc security/controller behaviour. Integration tests use an ephemeral PostgreSQL Testcontainer (`TestcontainersConfiguration`), `InMemoryGitHubClient` and `InMemoryStorageService`. `E2eTestSupportGuardTests` (13 tests, no Docker required) verifies the E2E profile's production-safety guard, including refusal of remote databases, production profiles, real GitHub endpoints and non-local storage/frontend URLs, and confirms the guard bean does not exist outside the `e2e` profile. See [`backend/README.md`](backend/README.md#testing).
+- **Frontend:** there is no standalone frontend unit-test runner; `npm run typecheck`, `npm run lint` and `npm run build` validate TypeScript, lint rules and the static Expo web export. Component accessibility labels and `testID` hooks exist for the E2E tests; see [`frontend/README.md`](frontend/README.md#testing) for the hook list.
+- **E2E:** the Playwright suite (19 tests in 7 spec files) runs the real backend and exported frontend against the dedicated test database and fake GitHub. See [`e2e/README.md`](e2e/README.md) for the test inventory, architecture, environment variables and failure artifacts.
+
+### Multi-User End-to-End Testing (Playwright)
 
 The `e2e/` package runs the real Spring Boot backend and the exported Expo web
 frontend against a dedicated local PostgreSQL database (`elevate_e2e`) and a
@@ -226,11 +239,11 @@ student account.
 ```sh
 cd e2e
 npm install
+npx playwright install chromium
 npm test
 ```
 
-See [`e2e/README.md`](e2e/README.md) for prerequisites, environment variables,
-test coverage and artifacts. Key properties:
+Key properties:
 
 - **Isolated accounts:** each test opens independent browser contexts (separate
   cookies/sessions) and signs in through a mocked GitHub OAuth flow that issues

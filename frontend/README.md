@@ -67,6 +67,41 @@ The app runs at http://localhost:8081. It calls the backend at http://localhost:
 | `npm run lint` | Run `oxlint` |
 | `npm run build` | Type-check and export a static web build to `dist/` |
 
+## Testing
+
+There is no standalone frontend unit-test runner. The frontend quality gates are:
+
+```sh
+npm run typecheck   # TypeScript
+npm run lint        # oxlint
+npm run build       # type-check + static Expo web export to dist/
+```
+
+End-to-end browser tests live in the sibling [`e2e/`](../e2e/README.md)
+Playwright package. That stack builds this app with
+`npx expo export --platform web --output-dir dist-e2e` (with
+`EXPO_PUBLIC_API_URL` pointing at the E2E backend) and drives it with isolated
+authenticated browser contexts. Keep the following test hooks stable — the E2E
+helpers depend on them:
+
+| Area | Hook |
+| --- | --- |
+| Project form inputs (`ProjectForm`) | `accessibilityLabel` values `"Project title"`, `"Project description"`, `"GitHub repository URL"` |
+| Explore feed search (`ExploreFeed`) | `accessibilityLabel="Search projects"` |
+| Tag picker (`TagPicker`) | input `accessibilityLabel={placeholder}` |
+| Analytics summary tiles (`AnalyticsPanel`) | `testID="analytics-total-visits"`, `...-githubClicks`, `...-stars`, `...-forks`, `...-watchers` |
+| Analytics project rows (`AnalyticsPanel`) | `testID="analytics-project-<projectId>"`, `...-activity`, `...-github` |
+| Project cards (`ProjectCard`) | `testID="project-<projectId>-activity"` (visits/GitHub clicks summary) and `testID="project-<projectId>-github-stats"` (stars/forks/watchers summary) |
+| Project detail modal (`ProjectDetailModal`) | `testID="project-detail-modal"`, `detail-activity-summary`, `detail-github-summary`, `refresh-github-stats`, and `star-toggle` / `watch-toggle` on the support buttons |
+| Shared `Button` | optional `testID` prop, forwarded to `Pressable` |
+
+On web, React Native `testID` renders as `data-testid` and `accessibilityLabel`
+as `aria-label`. The E2E statistics helpers (`e2e/src/support/stats.ts`) parse the
+summary text rendered by the card/modal hooks (for example `12 stars · 3 forks ·
+5 watchers`), so keep those summary strings intact when changing markup. See
+[`e2e/README.md`](../e2e/README.md) for the Playwright setup, commands and
+failure artifacts.
+
 ## Project structure
 
 - `index.ts` — registers the root component with Expo.
