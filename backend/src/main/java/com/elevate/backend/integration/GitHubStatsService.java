@@ -49,12 +49,16 @@ public class GitHubStatsService {
 
 	private final GitHubClient client;
 
-	private final Duration ttl;
+        private final GitHubMonthlyStarsTracker monthlyStars;
 
-	public GitHubStatsService(GitHubRepositoryCacheRepository cache, GitHubClient client,
-			@Value("${app.github.stats-ttl:PT10M}") Duration ttl) {
-		this.cache = cache;
-		this.client = client;
+        private final Duration ttl;
+
+        public GitHubStatsService(GitHubRepositoryCacheRepository cache, GitHubClient client,
+                        GitHubMonthlyStarsTracker monthlyStars,
+                        @Value("${app.github.stats-ttl:PT10M}") Duration ttl) {
+                this.cache = cache;
+                this.client = client;
+                this.monthlyStars = monthlyStars;
 		this.ttl = ttl == null || ttl.isNegative() ? DEFAULT_TTL : ttl;
 	}
 
@@ -235,6 +239,7 @@ public class GitHubStatsService {
 					row.replace(stars, forks, watchers, fetched.etag(), now);
 				}
 				cache.save(row);
+				recordMonthlyStars(key, stars, now);
 				yield Outcome.fresh(new GitHubRepositoryStats(ref.fullName(), stars, forks, watchers, now));
 			}
 			case NOT_MODIFIED -> {
@@ -244,6 +249,7 @@ public class GitHubStatsService {
 				}
 				existing.touch(now);
 				cache.save(existing);
+				recordMonthlyStars(key, existing.getStars(), now);
 				yield Outcome.fresh(new GitHubRepositoryStats(ref.fullName(), existing.getStars(),
 						existing.getForks(), existing.getWatchers(), now));
 			}
@@ -259,6 +265,15 @@ public class GitHubStatsService {
 			case ERROR -> Outcome.failed();
 		};
 	}
+
+        private void recordMonthlyStars(String repositoryFullName, long stars, Instant now) {
+                try {
+                        monthlyStars.recordObserved(repositoryFullName, stars, now);
+                }
+                catch (RuntimeException ex) {
+                        log.warn("Unable to record monthly stars for {}: {}", repositoryFullName, ex.getMessage());
+                }
+        }
 
 	private static int toCacheInt(Long value) {
 		if (value == null || value <= 0) {

@@ -91,7 +91,7 @@ export class Database {
     try {
       await client.query('BEGIN')
       await client.query(
-        'TRUNCATE TABLE project_activity, project_images, project_tags, projects, github_repository_cache, users RESTART IDENTITY CASCADE',
+        'TRUNCATE TABLE github_repository_monthly_stars, project_activity, project_images, project_tags, projects, github_repository_cache, users RESTART IDENTITY CASCADE',
       )
       for (const user of Object.values(SEED_USERS)) {
         await client.query(

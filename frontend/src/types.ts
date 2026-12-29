@@ -76,6 +76,13 @@ export type UserProfile = User & {
   projects: Project[]
 }
 
+export type ProjectOfTheMonth = {
+  month: string
+  project: Project | null
+  /** GitHub stars gained by the winning project in the current month. */
+  starsReceived: number
+}
+
 export type DailyActivity = {
   date: string
   visits: number

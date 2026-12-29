@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { StyleSheet, Text, TextInput, View } from 'react-native'
-import { searchProjects } from '../api'
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { getProjectOfTheMonth, searchProjects } from '../api'
 import Button from './Button'
 import ProjectCard from './ProjectCard'
 import TagPicker from './TagPicker'
 import { colors } from '../theme'
-import type { Project, Tag } from '../types'
+import type { Project, ProjectOfTheMonth, Tag } from '../types'
 
 const PAGE_SIZE = 10
 
@@ -14,6 +14,7 @@ type Props = {
 }
 
 function ExploreFeed({ onSelectProject }: Props) {
+  const [featured, setFeatured] = useState<ProjectOfTheMonth | null>(null)
   const [query, setQuery] = useState('')
   const [selectedTags, setSelectedTags] = useState<Tag[]>([])
   const [items, setItems] = useState<Project[]>([])
@@ -28,6 +29,18 @@ function ExploreFeed({ onSelectProject }: Props) {
 
   const tagNames = useMemo(() => selectedTags.map((tag) => tag.name), [selectedTags])
   const hasFilters = query.trim().length > 0 || selectedTags.length > 0
+
+  useEffect(() => {
+    const controller = new AbortController()
+    getProjectOfTheMonth(controller.signal)
+      .then((result) => {
+        if (!controller.signal.aborted) setFeatured(result)
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setFeatured(null)
+      })
+    return () => controller.abort()
+  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -91,8 +104,43 @@ function ExploreFeed({ onSelectProject }: Props) {
     setSelectedTags([])
   }
 
+  const featuredProject = featured?.project ?? null
+  const featuredStars = featured?.starsReceived ?? 0
+
   return (
     <View style={styles.container}>
+      {featuredProject && (
+        <View testID="project-of-the-month" style={styles.featured}>
+          <Text style={styles.featuredLabel}>Project of the month</Text>
+          <Text style={styles.featuredHeading}>
+            Build together.{'\n'}
+            <Text style={styles.featuredHeadingAccent}>Go further.</Text>
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`View ${featuredProject.title} project`}
+            onPress={onSelectProject ? () => onSelectProject(featuredProject) : undefined}
+            disabled={!onSelectProject}
+            style={({ pressed }) => [styles.featuredRow, pressed && styles.featuredRowPressed]}
+          >
+            <View style={styles.featuredRowText}>
+              <Text testID="project-of-the-month-title" style={styles.featuredTitle}>
+                {featuredProject.title}
+              </Text>
+              <Text style={styles.featuredDescription} numberOfLines={2}>
+                {featuredProject.description}
+              </Text>
+              {featuredStars > 0 && (
+                <Text testID="project-of-the-month-stars" style={styles.featuredMeta}>
+                  {featuredStars} {featuredStars === 1 ? 'star' : 'stars'} this month
+                </Text>
+              )}
+            </View>
+            <Text style={styles.featuredView}>View project</Text>
+          </Pressable>
+        </View>
+      )}
+
       <View style={styles.header}>
         <Text style={styles.heading}>Explore projects</Text>
         <Text style={styles.subtitle}>
@@ -185,6 +233,74 @@ function ExploreFeed({ onSelectProject }: Props) {
 const styles = StyleSheet.create({
   container: {
     gap: 16,
+  },
+  featured: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 12,
+    backgroundColor: colors.surface,
+    paddingVertical: 22,
+    paddingHorizontal: 24,
+    gap: 10,
+  },
+  featuredLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    letterSpacing: 1.1,
+    textTransform: 'uppercase',
+    color: colors.muted,
+  },
+  featuredHeading: {
+    fontSize: 28,
+    lineHeight: 30,
+    fontWeight: '700',
+    letterSpacing: -0.8,
+    color: colors.text,
+  },
+  featuredHeadingAccent: {
+    color: colors.muted,
+  },
+  featuredRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 16,
+    marginTop: 6,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    backgroundColor: colors.subtleBackground,
+  },
+  featuredRowPressed: {
+    opacity: 0.75,
+  },
+  featuredRowText: {
+    flexShrink: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  featuredTitle: {
+    fontSize: 17,
+    fontWeight: '600',
+    color: colors.text,
+  },
+  featuredDescription: {
+    fontSize: 13,
+    lineHeight: 19,
+    color: colors.muted,
+  },
+  featuredMeta: {
+    marginTop: 2,
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.muted,
+  },
+  featuredView: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.text,
+    textDecorationLine: 'underline',
   },
   header: {
     gap: 4,

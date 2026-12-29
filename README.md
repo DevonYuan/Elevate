@@ -113,6 +113,33 @@ Responses are currently ordered newest first and have the shape:
 
 On the frontend, the Explore feed (`frontend/src/components/ExploreFeed.tsx`) provides debounced text search, tag filters backed by the predefined tag library, result counts, and "Load more" pagination. It is available to signed-out visitors below the landing hero and to signed-in users via the Explore tab. Clicking a project card opens a large detail modal (`ProjectDetailModal.tsx`) over a dimmed, blurred backdrop; it closes via the close button, clicking outside the panel, or Escape on web.
 
+## Project of the Month
+
+Every visitor can see a **Project of the month** on the Explore page (matching
+`docs/ui-mockups/Elevate-Gallery-Concepts.html`): the project whose GitHub
+repository received the most stars during the current UTC month.
+
+- **Monthly star tracking:** `github_repository_monthly_stars` (migration `V15`)
+  stores, per repository and UTC month (`YYYY-MM`), `stars_received` for the
+  month and `last_observed_stars`. Whenever `GitHubStatsService` fetches
+  repository stats (cache refresh, force refresh, or webhook-triggered refresh),
+  `GitHubMonthlyStarsTracker` adds the difference from the last observation to
+  the current month; the first observation sets a baseline so existing stars are
+  not counted. Net gains are clamped at zero per month. "Stars received"
+  therefore means star growth observed by Elevate during the month (including
+  gains since the previous month's last observation when entering a new month),
+  without requiring a GitHub token or fetching per-star timestamps.
+- **Public API:** `GET /api/projects/project-of-the-month` returns
+  `{ "month": "YYYY-MM", "project": ProjectResponse | null, "starsReceived": <int> }`
+  for the current UTC month. `project` is the project with the highest
+  `starsReceived` this month (ties break by most recently updated), or `null`
+  when no project has gained stars this month yet. Any visitor can call it;
+  no authentication or admin configuration is required.
+- **Frontend:** `ExploreFeed` renders the **Project of the month** hero row
+  (label, "Build together. Go further.", project title/description, "N stars
+  this month" and **View project**) for all visitors when a project is featured;
+  activating it opens `ProjectDetailModal`.
+
 ## Project Images
 
 Each project can store up to **3 images** in a public Supabase Storage bucket named `project-images` (path pattern `projects/{projectId}/{imageId}.{ext}`). Supported formats are JPEG, PNG, WEBP, and GIF with a **5 MB** maximum per image. Image metadata is stored in PostgreSQL (`project_images`, migration `V8`).
@@ -225,9 +252,9 @@ In the frontend, the signed-in dashboard has an **Analytics** tab (`frontend/src
 | Frontend static checks | `frontend/` | `cd frontend && npm run typecheck && npm run lint && npm run build` | Node 20+ |
 | Multi-user E2E (Playwright) | `e2e/` | `cd e2e && npm install && npx playwright install chromium && npm test` | Node 20+, Java 21+, Docker (or `E2E_DATABASE_URL`), frontend dependencies installed |
 
-- **Backend:** 94 JUnit tests across 22 test classes cover services, repositories, the GitHub HTTP client, repository stats caching, activity deduplication, personal analytics, rate limiting, moderation, GitHub star/watch actions, webhooks and MockMvc security/controller behaviour. Integration tests use an ephemeral PostgreSQL Testcontainer (`TestcontainersConfiguration`), `InMemoryGitHubClient` and `InMemoryStorageService`. `E2eTestSupportGuardTests` (13 tests, no Docker required) verifies the E2E profile's production-safety guard, including refusal of remote databases, production profiles, real GitHub endpoints and non-local storage/frontend URLs, and confirms the guard bean does not exist outside the `e2e` profile. See [`backend/README.md`](backend/README.md#testing).
+- **Backend:** 100 JUnit tests across 23 test classes cover services, repositories, the GitHub HTTP client, repository stats caching, activity deduplication, personal analytics, rate limiting, moderation, GitHub star/watch actions, webhooks, project-of-the-month monthly star tracking and MockMvc security/controller behaviour. Integration tests use an ephemeral PostgreSQL Testcontainer (`TestcontainersConfiguration`), `InMemoryGitHubClient` and `InMemoryStorageService`. `E2eTestSupportGuardTests` (13 tests, no Docker required) verifies the E2E profile's production-safety guard, including refusal of remote databases, production profiles, real GitHub endpoints and non-local storage/frontend URLs, and confirms the guard bean does not exist outside the `e2e` profile. See [`backend/README.md`](backend/README.md#testing).
 - **Frontend:** there is no standalone frontend unit-test runner; `npm run typecheck`, `npm run lint` and `npm run build` validate TypeScript, lint rules and the static Expo web export. Component accessibility labels and `testID` hooks exist for the E2E tests; see [`frontend/README.md`](frontend/README.md#testing) for the hook list.
-- **E2E:** the Playwright suite (19 tests in 7 spec files) runs the real backend and exported frontend against the dedicated test database and fake GitHub. See [`e2e/README.md`](e2e/README.md) for the test inventory, architecture, environment variables and failure artifacts.
+- **E2E:** the Playwright suite (21 tests in 8 spec files) runs the real backend and exported frontend against the dedicated test database and fake GitHub, including the project-of-the-month monthly stars leaderboard. See [`e2e/README.md`](e2e/README.md) for the test inventory, architecture, environment variables and failure artifacts.
 
 ### Multi-User End-to-End Testing (Playwright)
 

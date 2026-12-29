@@ -13,6 +13,7 @@ contexts for each student account.
 | Dedicated test database with seeded users and projects | `src/stack/stack.ts`, `src/db/database.ts`, `src/data/seed.ts`, `compose.yaml` |
 | Mocked GitHub OAuth and GitHub REST/GraphQL APIs | `src/fake-github/server.mjs`, `backend/src/main/resources/application-e2e.yml` |
 | Project creation, discovery, sharing, supporting, removing support, analytics sync | `project-creation.spec.ts`, `discovery-sharing.spec.ts`, `support-actions.spec.ts`, `analytics-sync.spec.ts` |
+| Automatic project-of-the-month discovery (most stars gained this month) | `project-of-the-month.spec.ts` |
 | Concurrent interactions, duplicate actions, authorization failures | `concurrency.spec.ts`, `support-actions.spec.ts`, `authorization.spec.ts` |
 | Frontend statistics verified against backend API and database rows | `analytics-sync.spec.ts`, `project-creation.spec.ts`, `discovery-sharing.spec.ts` |
 | Screenshots, traces, videos and error logs on failure | `playwright.config.ts`, `src/fixtures/test.ts`, `src/support/diagnostics.ts` |
@@ -22,7 +23,7 @@ contexts for each student account.
 
 ## Test inventory
 
-`npm test` runs 19 Playwright tests across 7 spec files (sequentially, see
+`npm test` runs 21 Playwright tests across 8 spec files (sequentially, see
 [Notes and limitations](#notes-and-limitations)):
 
 | Spec | Tests | What it verifies |
@@ -34,6 +35,7 @@ contexts for each student account.
 | `src/tests/analytics-sync.spec.ts` | 2 | Frontend analytics/card stats match the backend API and SQL rows across users; refresh resynchronizes stats after external changes; duplicate visits/clicks across page loads collapse to one row per user/type. |
 | `src/tests/concurrency.spec.ts` | 3 | Two members starring simultaneously produce both stars with no lost updates; concurrent duplicate activity requests collapse to one row per user/type; concurrent project creation by different users stays isolated. |
 | `src/tests/authorization.spec.ts` | 5 | Unauthenticated 401s and anonymous UI restrictions; non-owner update/delete/image 403s and 404s; free vs premium project limits; mocked GitHub 401/403 and expired-token failures; per-member analytics isolation. |
+| `src/tests/project-of-the-month.spec.ts` | 2 | Monthly star gains are tracked from refresh observations; the project with the most stars gained this month wins over the highest total; signed-in and anonymous visitors see the hero row and can open the project; the leader updates as more stars arrive and star decreases reduce net gains; API, UI and `github_repository_monthly_stars` rows agree. |
 
 ## How it works
 
@@ -120,7 +122,7 @@ contexts for each student account.
 cd e2e
 npm install
 npx playwright install chromium   # one-time browser download (if not already cached)
-npm test                 # headless, full suite (19 tests)
+npm test                 # headless, full suite (21 tests)
 npm run test:smoke       # session isolation spec only
 npm run test:headed      # watch the browser
 npm run test:ui          # Playwright UI mode
@@ -233,6 +235,9 @@ list):
 - Detail modal: `project-detail-modal`, `detail-activity-summary`,
   `detail-github-summary`, `refresh-github-stats`, `star-toggle`,
   `watch-toggle`.
+- Project of the month: `project-of-the-month`, `project-of-the-month-title`,
+  `project-of-the-month-stars` (Explore hero and clickable `View <title> project`
+  row).
 
 ## Failure artifacts
 
@@ -287,8 +292,9 @@ Per-service logs: `artifacts/backend.log`, `artifacts/fake-github.log`,
 
 ## Related test suites
 
-- **Backend JUnit/Testcontainers tests:** `cd backend && ./mvnw test` — includes
-  `E2eTestSupportGuardTests` (13 tests) for the E2E safety interlock. See
+- **Backend JUnit/Testcontainers tests:** `cd backend && ./mvnw test` — 100 tests,
+  including `E2eTestSupportGuardTests` (13 tests) for the E2E safety interlock
+  and `ProjectOfTheMonthTests` (6 tests) for the monthly stars leaderboard. See
   [`backend/README.md#testing`](../backend/README.md#testing).
 - **Frontend static checks:** `cd frontend && npm run typecheck && npm run lint
   && npm run build`. See [`frontend/README.md#testing`](../frontend/README.md#testing).

@@ -41,6 +41,7 @@ To refresh cached star/watcher counts from GitHub webhooks, create and install a
 
 - `GET /api/projects` – list/filter projects (public; supports `q`, `tags`, `page`, `size`)
 - `GET /api/projects/{id}` – project details (public)
+- `GET /api/projects/project-of-the-month` – current UTC month's project with the most GitHub stars gained this month as `{ month, project, starsReceived }` (`project` is `null` when no project has gained stars; public)
 - `POST /api/projects` – create a project (authenticated; free accounts limited to 1; tags must exist in the predefined library; `githubUrl` must be a direct public repository link like `https://github.com/owner/repo` — profile links, subpages (`/tree/...`, `/issues`), query strings/fragments, and non-GitHub URLs are rejected, and GitHub is checked to confirm the repository is public)
 - `PUT /api/projects/{id}` – update a project (owner only)
 - `DELETE /api/projects/{id}` – delete a project and its stored images (owner only)
@@ -57,6 +58,34 @@ To refresh cached star/watcher counts from GitHub webhooks, create and install a
 - `GET /api/me/analytics?days=14` – personal analytics for the signed-in member (authenticated; `days` 1–90, default 14)
 - `GET /api/users/{githubLogin}` – public profile with projects (public)
 - `GET /api/tags?q=&facet=&limit=` – search predefined tags (public; `limit` max 50)
+
+## Project of the month
+
+`GET /api/projects/project-of-the-month` (public) returns the project whose GitHub
+repository gained the most stars in the current UTC month, together with the
+month and that project's `starsReceived` count. `project` is `null` when no
+project has gained stars this month yet; ties break by the most recently updated
+tracker row. Any visitor can read it — no authentication or admin configuration
+is required.
+
+- Monthly star tracking lives in `github_repository_monthly_stars` (migration
+  `V15`; `V14` created the earlier manual showcase table which `V15` drops): one
+  row per lower-cased `owner/repo` and UTC month (`month`,
+  `YYYY-MM`) with `stars_received`, `last_observed_stars` and `updated_at`.
+- `GitHubMonthlyStarsTracker` is called by `GitHubStatsService` whenever fresh
+  repository statistics are resolved (200 or 304 responses, including forced
+  refreshes and webhook-evicted refreshes). The first observation of a
+  repository sets a baseline (0 gained); later differences from the last
+  observed total are added to the current month. Entering a new month uses the
+  previous month's last observed total as the baseline, and net gains are
+  clamped at zero. This tracks star growth observed by Elevate during the month
+  without needing a GitHub token or per-star timestamps.
+- `ProjectOfTheMonthService` maps tracked repositories to projects, requires
+  `stars_received > 0`, and returns the normal `ProjectResponse` for the winner
+  (activity, cached GitHub stats, tags, images, owner).
+- Tests in `project/ProjectOfTheMonthTests` cover the empty/baseline state,
+  monthly-gain winner vs. highest total, updates and star decreases, deletion
+  fallback, and cross-month attribution.
 
 ## Activity tracking
 
@@ -117,7 +146,7 @@ Backend tests live in `src/test/java` and use JUnit 5, Spring Boot Test, AssertJ
 and MockMvc.
 
 ```sh
-./mvnw test                                              # full suite (94 tests; requires Docker for Testcontainers)
+./mvnw test                                              # full suite (100 tests; requires Docker for Testcontainers)
 ./mvnw -Dtest=E2eTestSupportGuardTests test              # guard unit tests only (no Docker needed)
 ./mvnw -Dtest=ProjectSecurityTests test                  # single test class
 ./mvnw -Dtest=ProjectSecurityTests#onlyOwnerCanModifyProject test  # single test method
@@ -131,10 +160,10 @@ and MockMvc.
   `src/test/resources/application-test.yml`. No real GitHub or Supabase calls
   are made.
 - **Coverage areas:** `user/*`, `project/*` (creation, tags, moderation, images,
-  ownership/security), `community/*` (activity deduplication, rate limiting,
-  analytics), `integration/*` (GitHub REST/GraphQL client, stats caching/ETags,
-  star/watch endpoints, webhook HMAC verification), `config/RateLimiterTests`
-  and `config/E2eTestSupportGuardTests`.
+  ownership/security, project-of-the-month monthly star tracking), `community/*` (activity
+  deduplication, rate limiting, analytics), `integration/*` (GitHub REST/GraphQL
+  client, stats caching/ETags, star/watch endpoints, webhook HMAC verification),
+  `config/RateLimiterTests` and `config/E2eTestSupportGuardTests`.
 - **E2E safety guard tests:** `config/E2eTestSupportGuardTests` contains 13 unit
   tests verifying that `E2eTestSupportGuard` refuses unsafe configuration
   (production profile active, remote database host, database not named as a

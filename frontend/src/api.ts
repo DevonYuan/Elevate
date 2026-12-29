@@ -8,6 +8,7 @@ import type {
   Project,
   ProjectFeed,
   ProjectImage,
+  ProjectOfTheMonth,
   ProjectPayload,
   Tag,
   User,
@@ -69,6 +70,10 @@ export function getMe(): Promise<User> {
 
 export function getProfile(githubLogin: string): Promise<UserProfile> {
   return apiFetch<UserProfile>(`/api/users/${encodeURIComponent(githubLogin)}`)
+}
+
+export function getProjectOfTheMonth(signal?: AbortSignal): Promise<ProjectOfTheMonth> {
+  return apiFetch<ProjectOfTheMonth>('/api/projects/project-of-the-month', { signal })
 }
 
 export function searchTags(query: string, signal?: AbortSignal): Promise<Tag[]> {
