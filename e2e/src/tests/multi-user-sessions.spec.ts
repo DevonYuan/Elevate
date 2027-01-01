@@ -1,7 +1,13 @@
 import { config } from '../config'
 import { test, expect } from '../fixtures/test'
 import { seedProjectByTitle } from '../data/seed'
-import { closeProjectDetail, openProjectDetail, signIn, signOut } from '../support/session'
+import {
+  closeProjectDetail,
+  openProjectDetail,
+  openYourProjectsTab,
+  signIn,
+  signOut,
+} from '../support/session'
 
 test.describe('multi-user session isolation', () => {
   test('separate browser contexts keep independent authenticated sessions', async ({ app }) => {
@@ -17,6 +23,8 @@ test.describe('multi-user session isolation', () => {
     expect((await bobApi.me())?.githubLogin).toBe('bob-e2e')
 
     // Alice has no seeded projects; Bob owns "Campus Course Planner" only.
+    await openYourProjectsTab(alice.page)
+    await openYourProjectsTab(bob.page)
     await expect(alice.page.getByText("You haven't shared any projects yet.")).toBeVisible()
     await expect(
       alice.page.getByRole('button', { name: 'View details for Campus Course Planner' }),
@@ -104,6 +112,7 @@ test.describe('multi-user session isolation', () => {
 
     expect((await api.me())?.githubLogin).toBe('bob-e2e')
     await expect(session.page.getByText('@bob-e2e', { exact: true }).first()).toBeVisible()
+    await openYourProjectsTab(session.page)
     await expect(
       session.page.getByRole('button', { name: 'View details for Campus Course Planner' }).first(),
     ).toBeVisible()

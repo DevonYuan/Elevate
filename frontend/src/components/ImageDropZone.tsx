@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { StyleSheet, View } from 'react-native'
-import { colors } from '../theme'
+import { useTheme } from '../theme'
 
 type Props = {
   disabled?: boolean
@@ -10,23 +10,24 @@ type Props = {
 }
 
 function ImageDropZone({ disabled = false, children }: Props) {
-  return <View style={[styles.zone, disabled && styles.disabled]}>{children}</View>
+  const { colors } = useTheme()
+  return (
+    <View style={[styles.zone, { borderColor: colors.line, opacity: disabled ? 0.6 : 1 }]}>
+      {children}
+    </View>
+  )
 }
 
 const styles = StyleSheet.create({
   zone: {
     borderWidth: 1,
     borderStyle: 'dashed',
-    borderColor: colors.border,
-    borderRadius: 10,
-    paddingVertical: 16,
-    paddingHorizontal: 16,
+    borderRadius: 6,
+    paddingVertical: 14,
+    paddingHorizontal: 14,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 10,
-  },
-  disabled: {
-    opacity: 0.6,
   },
 })
 

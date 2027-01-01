@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Image, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import * as ImagePicker from 'expo-image-picker'
 import Button from './Button'
 import ImageDropZone from './ImageDropZone'
 import TagPicker from './TagPicker'
-import { colors } from '../theme'
+import { useTheme } from '../theme'
 import type {
   PendingProjectImage,
   Project,
@@ -57,6 +57,8 @@ type Props = {
 }
 
 function ProjectForm({ initial, submitLabel, onSubmit, onCancel }: Props) {
+  const { colors } = useTheme()
+  const styles = useMemo(() => createStyles(colors), [colors])
   const [title, setTitle] = useState(initial?.title ?? '')
   const [description, setDescription] = useState(initial?.description ?? '')
   const [githubUrl, setGithubUrl] = useState(initial?.githubUrl ?? '')
@@ -214,7 +216,7 @@ function ProjectForm({ initial, submitLabel, onSubmit, onCancel }: Props) {
 
   return (
     <View style={styles.form}>
-      <Text style={styles.heading}>{initial ? 'Edit project' : 'Share a project'}</Text>
+      <Text style={styles.heading}>{initial ? 'Edit project' : 'Post project'}</Text>
 
       <View style={styles.field}>
         <Text style={styles.label}>Title</Text>
@@ -258,7 +260,7 @@ function ProjectForm({ initial, submitLabel, onSubmit, onCancel }: Props) {
           placeholderTextColor={colors.placeholder}
           style={styles.input}
         />
-        <Text style={styles.imageHint}>
+        <Text style={styles.hint}>
           Must link directly to a repository page: https://github.com/owner/repo
         </Text>
       </View>
@@ -267,9 +269,9 @@ function ProjectForm({ initial, submitLabel, onSubmit, onCancel }: Props) {
         <Text style={styles.label}>
           Images ({imageCount}/{MAX_IMAGES})
         </Text>
-        <Text style={styles.imageHint}>
-          Up to 3 images, JPEG/PNG/WEBP/GIF, max 5 MB each. On web, you can drop files
-          anywhere while this form is open.
+        <Text style={styles.hint}>
+          Up to 3 images, JPEG/PNG/WEBP/GIF, max 5 MB each. On web, you can drop files anywhere
+          while this form is open.
         </Text>
         <ImageDropZone
           disabled={atImageLimit || submitting}
@@ -342,113 +344,114 @@ function ProjectForm({ initial, submitLabel, onSubmit, onCancel }: Props) {
       {error && <Text style={styles.error}>{error}</Text>}
 
       <View style={styles.actions}>
+        {onCancel && (
+          <Button label="Cancel" variant="secondary" onPress={onCancel} disabled={submitting} />
+        )}
         <Button
           label={submitting ? 'Saving…' : submitLabel}
           onPress={() => void handleSubmit()}
           disabled={submitting}
         />
-        {onCancel && (
-          <Button label="Cancel" variant="secondary" onPress={onCancel} disabled={submitting} />
-        )}
       </View>
     </View>
   )
 }
 
-const styles = StyleSheet.create({
-  form: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 12,
-    backgroundColor: colors.surface,
-    padding: 22,
-    gap: 14,
-  },
-  heading: {
-    fontSize: 17.6,
-    fontWeight: '600',
-    color: colors.text,
-  },
-  field: {
-    gap: 5,
-  },
-  label: {
-    fontSize: 13.6,
-    fontWeight: '500',
-    color: colors.text,
-  },
-  imageHint: {
-    fontSize: 12,
-    color: colors.muted,
-  },
-  dropZoneText: {
-    color: colors.muted,
-    fontSize: 13,
-    textAlign: 'center',
-  },
-  addImagesButton: {
-    alignSelf: 'center',
-  },
-  imageGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginTop: 4,
-  },
-  imagePreviewWrap: {
-    width: 96,
-    height: 96,
-  },
-  imagePreview: {
-    width: 96,
-    height: 96,
-    borderRadius: 8,
-    backgroundColor: colors.chipBackground,
-  },
-  imageRemove: {
-    position: 'absolute',
-    top: 4,
-    right: 4,
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: 'rgba(0, 0, 0, 0.7)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  imageRemoveText: {
-    color: '#ffffff',
-    fontSize: 16,
-    lineHeight: 18,
-    fontWeight: '600',
-  },
-  input: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 8,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    backgroundColor: colors.surface,
-    color: colors.text,
-    fontSize: 15,
-  },
-  textarea: {
-    minHeight: 110,
-  },
-  error: {
-    color: colors.danger,
-    fontSize: 14.4,
-  },
-  imageError: {
-    color: colors.danger,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  actions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-})
+function createStyles(colors: ReturnType<typeof useTheme>['colors']) {
+  return StyleSheet.create({
+    form: {
+      padding: 21,
+      gap: 13,
+    },
+    heading: {
+      fontSize: 20,
+      fontWeight: '600',
+      letterSpacing: -0.4,
+      color: colors.fg,
+      marginBottom: 2,
+    },
+    field: {
+      gap: 5,
+    },
+    label: {
+      fontSize: 12,
+      color: colors.muted,
+    },
+    hint: {
+      fontSize: 11.5,
+      color: colors.muted,
+    },
+    dropZoneText: {
+      color: colors.muted,
+      fontSize: 12,
+      textAlign: 'center',
+    },
+    addImagesButton: {
+      alignSelf: 'center',
+    },
+    imageGrid: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 8,
+      marginTop: 2,
+    },
+    imagePreviewWrap: {
+      width: 88,
+      height: 88,
+    },
+    imagePreview: {
+      width: 88,
+      height: 88,
+      borderRadius: 6,
+      backgroundColor: colors.subtle,
+    },
+    imageRemove: {
+      position: 'absolute',
+      top: 4,
+      right: 4,
+      width: 20,
+      height: 20,
+      borderRadius: 10,
+      backgroundColor: 'rgba(0, 0, 0, 0.72)',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    imageRemoveText: {
+      color: '#ffffff',
+      fontSize: 15,
+      lineHeight: 17,
+      fontWeight: '600',
+    },
+    input: {
+      borderWidth: 1,
+      borderColor: colors.lineStrong,
+      borderRadius: 6,
+      paddingVertical: 8,
+      paddingHorizontal: 9,
+      backgroundColor: colors.bg,
+      color: colors.fg,
+      fontSize: 13.5,
+    },
+    textarea: {
+      minHeight: 96,
+    },
+    error: {
+      color: colors.danger,
+      fontSize: 13,
+    },
+    imageError: {
+      color: colors.danger,
+      fontSize: 12.5,
+      fontWeight: '600',
+    },
+    actions: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'flex-end',
+      gap: 10,
+      marginTop: 4,
+    },
+  })
+}
 
 export default ProjectForm

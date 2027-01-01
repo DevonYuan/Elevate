@@ -67,9 +67,23 @@ export type Project = {
   images: ProjectImage[]
   activity: ProjectActivity
   githubStats: GitHubRepositoryStats | null
+  /** GitHub stars gained in the current UTC month (trending metric). */
+  starsThisMonth: number
   owner: ProjectOwner
   createdAt: string
   updatedAt: string
+}
+
+export type WeeklyProjectDay = {
+  date: string
+  label: string
+  count: number
+}
+
+export type WeeklyProjectStats = {
+  weekStart: string
+  newProjects: number
+  days: WeeklyProjectDay[]
 }
 
 export type UserProfile = User & {

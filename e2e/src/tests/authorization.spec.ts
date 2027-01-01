@@ -5,6 +5,7 @@ import {
   closeProjectDetail,
   openExploreTab,
   openProjectDetail,
+  openYourProjectsTab,
   searchFeed,
 } from '../support/session'
 
@@ -68,7 +69,7 @@ test.describe('authorization failures', () => {
 
     // Anonymous UI does not expose support or creation controls.
     const anon = await app.open()
-    await expect(anon.page.getByRole('button', { name: 'Share a project' })).toHaveCount(0)
+    await expect(anon.page.getByRole('button', { name: 'Post project' })).toHaveCount(0)
     const modal = await openProjectDetail(anon.page, 'Campus Course Planner')
     await expect(modal.getByTestId('star-toggle')).toHaveCount(0)
     await expect(modal.getByTestId('watch-toggle')).toHaveCount(0)
@@ -144,6 +145,7 @@ test.describe('authorization failures', () => {
     expect(imageRows).toHaveLength(0)
 
     // Alice's own dashboard never lists Bob's project.
+    await openYourProjectsTab(alice.page)
     await expect(alice.page.getByText("You haven't shared any projects yet.")).toBeVisible()
     await expect(
       alice.page.getByRole('button', { name: 'View details for Campus Course Planner' }),
@@ -170,11 +172,12 @@ test.describe('authorization failures', () => {
       timeout: 20_000,
     })
     await expect(alice.page.getByText('@alice-e2e', { exact: true }).first()).toBeVisible()
+    await openYourProjectsTab(alice.page)
     await expect(
       alice.page.getByRole('button', { name: 'View details for Only Slot' }).first(),
     ).toBeVisible()
     await expect(alice.page.getByText(/Free accounts can share 1 project/)).toBeVisible()
-    await expect(alice.page.getByRole('button', { name: 'Share a project', exact: true })).toHaveCount(0)
+    await expect(alice.page.getByRole('button', { name: 'Post project', exact: true })).toHaveCount(0)
 
     const secondResponse = await alice.context.request.post(`${backend}/api/projects`, {
       data: {

@@ -72,9 +72,15 @@ public class ProjectController {
 
 	@GetMapping
 	public ProjectFeedResponse list(@RequestParam(defaultValue = "") String q,
-			@RequestParam(required = false) List<String> tags, @RequestParam(defaultValue = "0") int page,
+			@RequestParam(required = false) List<String> tags,
+			@RequestParam(defaultValue = "recent") String sort, @RequestParam(defaultValue = "0") int page,
 			@RequestParam(defaultValue = "20") int size) {
-		return projects.search(q, tags, page, size);
+		return projects.search(q, tags, sort, page, size);
+	}
+
+	@GetMapping("/stats/weekly")
+	public ProjectWeeklyStatsResponse weeklyStats() {
+		return projects.weeklyStats();
 	}
 
 	@GetMapping("/{id}")

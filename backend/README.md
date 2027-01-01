@@ -39,9 +39,10 @@ To refresh cached star/watcher counts from GitHub webhooks, create and install a
 
 ## Projects API
 
-- `GET /api/projects` – list/filter projects (public; supports `q`, `tags`, `page`, `size`)
+- `GET /api/projects` – list/filter projects (public; supports `q`, `tags`, `sort` = `recent` | `updated` | `trending`, `page`, `size`; trending orders by GitHub stars gained in the current UTC month; responses include `starsThisMonth`)
 - `GET /api/projects/{id}` – project details (public)
-- `GET /api/projects/project-of-the-month` – current UTC month's project with the most GitHub stars gained this month as `{ month, project, starsReceived }` (`project` is `null` when no project has gained stars; public)
+- `GET /api/projects/stats/weekly` – count of projects shared in the current UTC week plus a per-day breakdown (public)
+- `GET /api/projects/project-of-the-month` – previous UTC month's project with the most GitHub stars gained that month as `{ month, project, starsReceived }` (`project` is `null` when no project gained stars that month; public)
 - `POST /api/projects` – create a project (authenticated; free accounts limited to 1; tags must exist in the predefined library; `githubUrl` must be a direct public repository link like `https://github.com/owner/repo` — profile links, subpages (`/tree/...`, `/issues`), query strings/fragments, and non-GitHub URLs are rejected, and GitHub is checked to confirm the repository is public)
 - `PUT /api/projects/{id}` – update a project (owner only)
 - `DELETE /api/projects/{id}` – delete a project and its stored images (owner only)
@@ -56,17 +57,20 @@ To refresh cached star/watcher counts from GitHub webhooks, create and install a
 - `DELETE /api/projects/{id}/github/watch` – stop watching the project's GitHub repo (authenticated; `{"watching": false}`; rate-limited per member)
 - `POST /api/webhooks/github` – GitHub App webhook for `star` and `watch` events (public; requires valid `X-Hub-Signature-256` with `GITHUB_WEBHOOK_SECRET`); evicts cached repository stats so GitHub star/watcher counts refresh
 - `GET /api/me/analytics?days=14` – personal analytics for the signed-in member (authenticated; `days` 1–90, default 14)
+- `GET /api/me/categories` / `PUT /api/me/categories` – list or replace the categories (predefined tags) the signed-in member follows in the sidebar (authenticated; body `{"tags":["react"]}`, max 20)
 - `GET /api/users/{githubLogin}` – public profile with projects (public)
 - `GET /api/tags?q=&facet=&limit=` – search predefined tags (public; `limit` max 50)
 
 ## Project of the month
 
 `GET /api/projects/project-of-the-month` (public) returns the project whose GitHub
-repository gained the most stars in the current UTC month, together with the
-month and that project's `starsReceived` count. `project` is `null` when no
-project has gained stars this month yet; ties break by the most recently updated
-tracker row. Any visitor can read it — no authentication or admin configuration
-is required.
+repository gained the most stars in the **previous** UTC month, together with
+that month (`YYYY-MM`) and the project's `starsReceived` count for it. `project`
+is `null` when no project gained stars during that month; ties break by the most
+recently updated tracker row. Any visitor can read it — no authentication or
+admin configuration is required. Current-month star gains are exposed through
+`GET /api/projects?sort=trending` (and `starsThisMonth` on project responses) and
+drive the **Trending** tab on the Discover page.
 
 - Monthly star tracking lives in `github_repository_monthly_stars` (migration
   `V15`; `V14` created the earlier manual showcase table which `V15` drops): one

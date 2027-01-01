@@ -3,6 +3,7 @@ import { SEED_USERS } from '../data/seed'
 import {
   fillProjectForm,
   openCreateProjectForm,
+  openYourProjectsTab,
   submitProjectForm,
 } from '../support/session'
 import { expectCardActivity, expectCardGitHubStats } from '../support/stats'
@@ -20,6 +21,7 @@ test.describe('project creation', () => {
 
     await fakeGithub.setRepo(repo.owner, repo.name, { stars: 4, forks: 2, watchers: 1 })
 
+    await openYourProjectsTab(alice.page)
     await expect(alice.page.getByText("You haven't shared any projects yet.")).toBeVisible()
     await openCreateProjectForm(alice.page)
     await fillProjectForm(alice.page, {
@@ -28,7 +30,7 @@ test.describe('project creation', () => {
       githubUrl: `https://github.com/${repoFullName}`,
       tagLabels: ['React', 'TypeScript'],
     })
-    await submitProjectForm(alice.page, 'Share project')
+    await submitProjectForm(alice.page, 'Post project')
 
     await expect(
       alice.page.getByRole('button', { name: 'View details for Portfolio Site' }).first(),
@@ -36,7 +38,7 @@ test.describe('project creation', () => {
     await expect(alice.page.getByLabel('Project title')).toHaveCount(0)
 
     // Free accounts only get one project, so the create button is replaced by the limit note.
-    await expect(alice.page.getByRole('button', { name: 'Share a project', exact: true })).toHaveCount(0)
+    await expect(alice.page.getByRole('button', { name: 'Post project', exact: true })).toHaveCount(0)
     await expect(alice.page.getByText(/Free accounts can share 1 project/)).toBeVisible()
 
     const projectRow = await database.getProjectByTitle('Portfolio Site')
@@ -95,7 +97,7 @@ test.describe('project creation', () => {
       githubUrl: `https://github.com/${missingRepo}`,
       tagLabels: ['React'],
     })
-    await submitProjectForm(alice.page, 'Share project')
+    await submitProjectForm(alice.page, 'Post project')
 
     await expect(
       alice.page.getByText(/GitHub repository not found or not public: elevate-e2e\/missing-repo/),
@@ -108,7 +110,7 @@ test.describe('project creation', () => {
 
     // Correcting the repository URL succeeds without re-entering the other fields.
     await alice.page.getByLabel('GitHub repository URL').fill('https://github.com/elevate-e2e/alice-valid')
-    await submitProjectForm(alice.page, 'Share project')
+    await submitProjectForm(alice.page, 'Post project')
 
     await expect(alice.page.getByRole('button', { name: 'View details for Ghost Project' }).first()).toBeVisible()
     const row = await database.getProjectByTitle('Ghost Project')

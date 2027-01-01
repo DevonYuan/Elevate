@@ -16,13 +16,14 @@ import java.util.UUID;
 
 /**
  * Resolves the public "Project of the month": the project whose GitHub
- * repository received the most stars in the current UTC month.
+ * repository received the most stars in the most recent completed UTC calendar
+ * month (always the previous month).
  *
  * <p>
  * Monthly star gains come from {@code github_repository_monthly_stars}, which
  * {@code GitHubStatsService} updates whenever repository stats are fetched.
- * Only projects whose repository gained at least one star this month are
- * eligible; ties are broken by the most recently updated tracker row.
+ * Only projects whose repository gained at least one star during the previous
+ * month are eligible; ties are broken by the most recently updated tracker row.
  */
 @Service
 public class ProjectOfTheMonthService {
@@ -42,7 +43,7 @@ public class ProjectOfTheMonthService {
 
 	@Transactional(readOnly = true)
 	public ProjectOfTheMonthResponse current() {
-		String month = currentMonth();
+		String month = previousMonth();
 		List<GitHubRepositoryMonthlyStars> standings = monthlyStars
 			.findByMonthOrderByStarsReceivedDescUpdatedAtDesc(month);
 		if (standings.isEmpty()) {
@@ -65,6 +66,11 @@ public class ProjectOfTheMonthService {
 			}
 		}
 		return new ProjectOfTheMonthResponse(month, null, 0);
+	}
+
+	/** The UTC month used for the featured "Project of the month" (always the previous month). */
+	public static String previousMonth() {
+		return YearMonth.now(ZoneOffset.UTC).minusMonths(1).toString();
 	}
 
 	public static String currentMonth() {

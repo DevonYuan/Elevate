@@ -3,6 +3,8 @@ package com.elevate.backend.project;
 import com.elevate.backend.community.ProjectActivityService;
 import com.elevate.backend.community.ProjectActivitySummary;
 import com.elevate.backend.integration.GitHubClient;
+import com.elevate.backend.integration.GitHubRepositoryMonthlyStars;
+import com.elevate.backend.integration.GitHubRepositoryMonthlyStarsRepository;
 import com.elevate.backend.integration.GitHubRepositoryRef;
 import com.elevate.backend.integration.GitHubRepositoryStats;
 import com.elevate.backend.integration.GitHubStatsService;
@@ -22,8 +24,15 @@ import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
+import java.time.DayOfWeek;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.time.format.TextStyle;
+import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -34,6 +43,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 @Service
 public class ProjectService {
@@ -74,16 +84,19 @@ public class ProjectService {
 
 	private final GitHubStatsService githubStats;
 
+	private final GitHubRepositoryMonthlyStarsRepository monthlyStars;
+
 	private final ProjectContentModeration moderation;
 
 	public ProjectService(ProjectRepository projects, TagRepository tags, StorageService storage,
 			ProjectActivityService activity, GitHubStatsService githubStats,
-			ProjectContentModeration moderation) {
+			GitHubRepositoryMonthlyStarsRepository monthlyStars, ProjectContentModeration moderation) {
 		this.projects = projects;
 		this.tags = tags;
 		this.storage = storage;
 		this.activity = activity;
 		this.githubStats = githubStats;
+		this.monthlyStars = monthlyStars;
 		this.moderation = moderation;
 	}
 
@@ -131,13 +144,26 @@ public class ProjectService {
 
 	@Transactional(readOnly = true)
 	public ProjectFeedResponse search(String query, List<String> rawTags, int page, int size) {
+		return search(query, rawTags, "recent", page, size);
+	}
+
+	@Transactional(readOnly = true)
+	public ProjectFeedResponse search(String query, List<String> rawTags, String sort, int page, int size) {
 		String normalizedQuery = normalizeQuery(query);
 		List<String> tagNames = normalizeFilterTags(rawTags);
 		int safePage = Math.max(0, page);
 		int safeSize = Math.max(1, Math.min(size, MAX_PAGE_SIZE));
+		String normalizedSort = normalizeSort(sort);
 
+		if ("trending".equals(normalizedSort)) {
+			return searchTrending(normalizedQuery, tagNames, safePage, safeSize);
+		}
+
+		Sort ordering = "updated".equals(normalizedSort)
+				? Sort.by(Sort.Order.desc("updatedAt"), Sort.Order.desc("createdAt"))
+				: Sort.by(Sort.Order.desc("createdAt"));
 		Page<Project> matches = projects.findAll(ProjectSpecifications.feedCriteria(normalizedQuery, tagNames),
-				PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "createdAt")));
+				PageRequest.of(safePage, safeSize, ordering));
 		List<UUID> ids = matches.getContent().stream().map(Project::getId).toList();
 		Map<UUID, Project> byId = ids.isEmpty() ? Map.of()
 				: projects.findWithDetailsByIdIn(ids)
@@ -146,15 +172,121 @@ public class ProjectService {
 		Map<UUID, ProjectActivitySummary> activityCounts = activity.countsForProjects(ids);
 		List<Project> matched = ids.stream().map(byId::get).filter(Objects::nonNull).toList();
 		Map<UUID, GitHubRepositoryStats> statsByProject = githubStatsFor(matched, false);
+		Map<UUID, Integer> monthlyStarsByProject = monthlyStarsForCurrentMonth(matched);
 		List<ProjectResponse> items = ids.stream()
 			.map(byId::get)
 			.filter(Objects::nonNull)
 			.map(project -> toResponse(project,
 					activityCounts.getOrDefault(project.getId(), ProjectActivitySummary.EMPTY),
-					statsByProject.get(project.getId())))
+					statsByProject.get(project.getId()),
+					monthlyStarsByProject.getOrDefault(project.getId(), 0)))
 			.toList();
 		return new ProjectFeedResponse(items, matches.getNumber(), matches.getSize(), matches.getTotalElements(),
 				matches.hasNext());
+	}
+
+	/**
+	 * Trending feed: projects ordered by the GitHub stars they gained in the
+	 * current UTC month (most first). Ties break by newest project.
+	 */
+	private ProjectFeedResponse searchTrending(String normalizedQuery, List<String> tagNames, int safePage,
+			int safeSize) {
+		List<Project> allMatches = projects.findAll(ProjectSpecifications.feedCriteria(normalizedQuery, tagNames),
+				Sort.by(Sort.Order.desc("createdAt")));
+		List<UUID> allIds = allMatches.stream().map(Project::getId).toList();
+		Map<UUID, Project> byId = allIds.isEmpty() ? Map.of()
+				: projects.findWithDetailsByIdIn(allIds)
+					.stream()
+					.collect(Collectors.toMap(Project::getId, project -> project));
+		List<Project> matchedAll = allIds.stream().map(byId::get).filter(Objects::nonNull).toList();
+		Map<UUID, Integer> monthlyStarsAll = monthlyStarsForCurrentMonth(matchedAll);
+		List<Project> ranked = new ArrayList<>(matchedAll);
+		ranked.sort(Comparator
+			.comparingInt((Project project) -> monthlyStarsAll.getOrDefault(project.getId(), 0))
+			.reversed()
+			.thenComparing(Project::getCreatedAt, Comparator.reverseOrder()));
+
+		long total = ranked.size();
+		int from = Math.min(ranked.size(), safePage * safeSize);
+		int to = Math.min(ranked.size(), from + safeSize);
+		List<Project> pageProjects = from >= to ? List.of() : ranked.subList(from, to);
+		List<UUID> ids = pageProjects.stream().map(Project::getId).toList();
+		Map<UUID, ProjectActivitySummary> activityCounts = activity.countsForProjects(ids);
+		Map<UUID, GitHubRepositoryStats> statsByProject = githubStatsFor(pageProjects, false);
+		List<ProjectResponse> items = pageProjects.stream()
+			.map(project -> toResponse(project,
+					activityCounts.getOrDefault(project.getId(), ProjectActivitySummary.EMPTY),
+					statsByProject.get(project.getId()),
+					monthlyStarsAll.getOrDefault(project.getId(), 0)))
+			.toList();
+		return new ProjectFeedResponse(items, safePage, safeSize, total, to < total);
+	}
+
+	/**
+	 * Public weekly stats: how many projects were shared during the current UTC
+	 * calendar week (Monday to Sunday), broken down per day.
+	 */
+	@Transactional(readOnly = true)
+	public ProjectWeeklyStatsResponse weeklyStats() {
+		ZoneOffset utc = ZoneOffset.UTC;
+		LocalDate today = LocalDate.now(utc);
+		LocalDate weekStart = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+		Instant since = weekStart.atStartOfDay(utc).toInstant();
+		List<Instant> created = projects.findCreatedAtSince(since);
+		Map<LocalDate, Integer> countsByDay = new HashMap<>();
+		for (Instant createdAt : created) {
+			if (createdAt == null) {
+				continue;
+			}
+			LocalDate date = createdAt.atZone(utc).toLocalDate();
+			countsByDay.merge(date, 1, Integer::sum);
+		}
+		List<ProjectWeeklyStatsResponse.Day> days = IntStream.range(0, 7)
+			.mapToObj(offset -> {
+				LocalDate date = weekStart.plusDays(offset);
+				String label = date.getDayOfWeek()
+					.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
+					.toUpperCase(Locale.ROOT);
+				return new ProjectWeeklyStatsResponse.Day(date.toString(), label,
+						countsByDay.getOrDefault(date, 0));
+			})
+			.toList();
+		return new ProjectWeeklyStatsResponse(weekStart.toString(), created.size(), days);
+	}
+
+	private String normalizeSort(String sort) {
+		if (sort == null) {
+			return "recent";
+		}
+		String normalized = sort.trim().toLowerCase(Locale.ROOT);
+		if ("trending".equals(normalized) || "updated".equals(normalized)) {
+			return normalized;
+		}
+		return "recent";
+	}
+
+	private Map<UUID, Integer> monthlyStarsForCurrentMonth(Collection<Project> projects) {
+		if (projects == null || projects.isEmpty()) {
+			return Map.of();
+		}
+		String month = ProjectOfTheMonthService.currentMonth();
+		Map<String, Integer> byRepository = new HashMap<>();
+		for (GitHubRepositoryMonthlyStars row : monthlyStars
+			.findByMonthOrderByStarsReceivedDescUpdatedAtDesc(month)) {
+			byRepository.put(row.getRepositoryFullName(), row.getStarsReceived());
+		}
+		if (byRepository.isEmpty()) {
+			return Map.of();
+		}
+		Map<UUID, Integer> result = new HashMap<>();
+		for (Project project : projects) {
+			GitHubRepositoryRef.parse(project.getGithubUrl())
+				.map(GitHubRepositoryRef::cacheKey)
+				.map(byRepository::get)
+				.filter(stars -> stars != null && stars > 0)
+				.ifPresent(stars -> result.put(project.getId(), stars));
+		}
+		return result;
 	}
 
 	@Transactional(readOnly = true)
@@ -279,7 +411,14 @@ public class ProjectService {
 
 	private ProjectResponse toResponse(Project project, ProjectActivitySummary activitySummary,
 			GitHubRepositoryStats githubRepositoryStats) {
-		return ProjectResponse.from(project, storage::publicUrl, activitySummary, githubRepositoryStats);
+		int starsThisMonth = monthlyStarsForCurrentMonth(List.of(project)).getOrDefault(project.getId(), 0);
+		return toResponse(project, activitySummary, githubRepositoryStats, starsThisMonth);
+	}
+
+	private ProjectResponse toResponse(Project project, ProjectActivitySummary activitySummary,
+			GitHubRepositoryStats githubRepositoryStats, int starsThisMonth) {
+		return ProjectResponse.from(project, storage::publicUrl, activitySummary, githubRepositoryStats,
+				starsThisMonth);
 	}
 
 	private Map<UUID, GitHubRepositoryStats> githubStatsFor(Collection<Project> projects, boolean forceRefresh) {

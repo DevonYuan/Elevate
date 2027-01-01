@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { searchTags } from '../api'
-import { colors } from '../theme'
+import { useTheme } from '../theme'
 import type { Tag } from '../types'
 
 type Props = {
@@ -19,6 +19,8 @@ function TagPicker({
   placeholder = 'Search predefined tags (e.g. React, Python, machine learning)',
   hint,
 }: Props) {
+  const { colors } = useTheme()
+  const styles = useMemo(() => createStyles(colors), [colors])
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<Tag[]>([])
   const [loading, setLoading] = useState(false)
@@ -146,95 +148,99 @@ function TagPicker({
   )
 }
 
-const styles = StyleSheet.create({
-  picker: {
-    gap: 6,
-  },
-  selectedRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  tag: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: colors.chipBackground,
-    borderRadius: 999,
-    paddingVertical: 2,
-    paddingHorizontal: 9,
-  },
-  tagText: {
-    color: colors.chipText,
-    fontSize: 12.5,
-  },
-  tagRemove: {
-    color: colors.muted,
-    fontSize: 15,
-    lineHeight: 18,
-  },
-  input: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 8,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    backgroundColor: colors.surface,
-    color: colors.text,
-    fontSize: 15,
-  },
-  hint: {
-    fontSize: 12,
-    color: colors.muted,
-  },
-  results: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 8,
-    backgroundColor: colors.surface,
-    maxHeight: 220,
-  },
-  resultsContent: {
-    padding: 4,
-  },
-  option: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 16,
-    borderRadius: 6,
-    paddingVertical: 8,
-    paddingHorizontal: 10,
-  },
-  optionPressed: {
-    backgroundColor: colors.subtleBackground,
-  },
-  optionDisabled: {
-    opacity: 0.5,
-  },
-  optionLabel: {
-    flexShrink: 1,
-    color: colors.text,
-    fontSize: 14.4,
-  },
-  facet: {
-    color: colors.muted,
-    fontSize: 11,
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
-  },
-  message: {
-    paddingVertical: 8,
-    paddingHorizontal: 10,
-    fontSize: 13,
-    color: colors.muted,
-  },
-  error: {
-    paddingVertical: 8,
-    paddingHorizontal: 10,
-    fontSize: 14,
-    color: colors.danger,
-  },
-})
+function createStyles(colors: ReturnType<typeof useTheme>['colors']) {
+  return StyleSheet.create({
+    picker: {
+      gap: 6,
+    },
+    selectedRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 6,
+    },
+    tag: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      backgroundColor: colors.subtle,
+      borderWidth: 1,
+      borderColor: colors.line,
+      borderRadius: 4,
+      paddingVertical: 2,
+      paddingHorizontal: 7,
+    },
+    tagText: {
+      color: colors.muted,
+      fontSize: 11.5,
+    },
+    tagRemove: {
+      color: colors.muted,
+      fontSize: 14,
+      lineHeight: 16,
+    },
+    input: {
+      borderWidth: 1,
+      borderColor: colors.lineStrong,
+      borderRadius: 6,
+      paddingVertical: 8,
+      paddingHorizontal: 9,
+      backgroundColor: colors.bg,
+      color: colors.fg,
+      fontSize: 13,
+    },
+    hint: {
+      fontSize: 11.5,
+      color: colors.muted,
+    },
+    results: {
+      borderWidth: 1,
+      borderColor: colors.line,
+      borderRadius: 6,
+      backgroundColor: colors.surface,
+      maxHeight: 220,
+    },
+    resultsContent: {
+      padding: 4,
+    },
+    option: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 16,
+      borderRadius: 5,
+      paddingVertical: 7,
+      paddingHorizontal: 8,
+    },
+    optionPressed: {
+      backgroundColor: colors.subtle,
+    },
+    optionDisabled: {
+      opacity: 0.5,
+    },
+    optionLabel: {
+      flexShrink: 1,
+      color: colors.fg,
+      fontSize: 13,
+    },
+    facet: {
+      color: colors.muted,
+      fontSize: 10,
+      textTransform: 'uppercase',
+      letterSpacing: 0.4,
+    },
+    message: {
+      paddingVertical: 8,
+      paddingHorizontal: 10,
+      fontSize: 12.5,
+      color: colors.muted,
+    },
+    error: {
+      paddingVertical: 8,
+      paddingHorizontal: 10,
+      fontSize: 13,
+      color: colors.danger,
+    },
+  })
+}
 
 export default TagPicker

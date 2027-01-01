@@ -13,6 +13,7 @@ import type {
   Tag,
   User,
   UserProfile,
+  WeeklyProjectStats,
 } from './types'
 
 // Android emulators reach the host machine through 10.0.2.2. Everything else
@@ -81,23 +82,42 @@ export function searchTags(query: string, signal?: AbortSignal): Promise<Tag[]> 
   return apiFetch<Tag[]>(`/api/tags?${params.toString()}`, { signal })
 }
 
+export type ProjectFeedSort = 'recent' | 'trending' | 'updated'
+
 type ProjectFeedQuery = {
   q?: string
   tags?: string[]
+  sort?: ProjectFeedSort
   page?: number
   size?: number
 }
 
 export function searchProjects(
-  { q, tags = [], page = 0, size = 10 }: ProjectFeedQuery = {},
+  { q, tags = [], sort = 'recent', page = 0, size = 10 }: ProjectFeedQuery = {},
   signal?: AbortSignal,
 ): Promise<ProjectFeed> {
   const params = new URLSearchParams()
   if (q?.trim()) params.set('q', q.trim())
   for (const tag of tags) params.append('tags', tag)
+  if (sort !== 'recent') params.set('sort', sort)
   params.set('page', String(page))
   params.set('size', String(size))
   return apiFetch<ProjectFeed>(`/api/projects?${params.toString()}`, { signal })
+}
+
+export function getWeeklyStats(signal?: AbortSignal): Promise<WeeklyProjectStats> {
+  return apiFetch<WeeklyProjectStats>('/api/projects/stats/weekly', { signal })
+}
+
+export function getFollowedCategories(signal?: AbortSignal): Promise<Tag[]> {
+  return apiFetch<Tag[]>('/api/me/categories', { signal })
+}
+
+export function setFollowedCategories(tags: string[]): Promise<Tag[]> {
+  return apiFetch<Tag[]>('/api/me/categories', {
+    method: 'PUT',
+    body: JSON.stringify({ tags }),
+  })
 }
 
 export function createProject(payload: ProjectPayload): Promise<Project> {

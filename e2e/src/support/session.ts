@@ -95,18 +95,20 @@ export async function signOut(page: Page): Promise<void> {
 }
 
 export async function openExploreTab(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Explore', exact: true }).click()
-  await expect(page.getByText('Explore projects', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Discover', exact: true }).click()
+  await expect(page.getByRole('tab', { name: 'Explore', exact: true })).toBeVisible()
   await expect(page.getByLabel('Search projects')).toBeVisible()
 }
 
 export async function openYourProjectsTab(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Your projects', exact: true }).click()
-  await expect(page.getByText('Your projects', { exact: true }).last()).toBeVisible()
+  await page.getByRole('button', { name: 'My projects', exact: true }).click()
+  await expect(
+    page.getByText('Share something you built and let the community find it.'),
+  ).toBeVisible()
 }
 
 export async function openAnalyticsTab(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Analytics', exact: true }).click()
+  await page.getByRole('button', { name: 'Insights', exact: true }).click()
   await expect(page.getByText('Your analytics', { exact: true })).toBeVisible()
   await expect(page.getByTestId('analytics-total-visits')).toBeVisible({ timeout: 15_000 })
 }
@@ -116,17 +118,27 @@ export async function searchFeed(page: Page, query: string): Promise<void> {
 }
 
 export async function clearFeedFilters(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Clear filters' }).click()
+  await page.getByLabel('Search projects').fill('')
+  const allProjects = page.getByRole('button', { name: 'All projects', exact: true })
+  if ((await allProjects.count()) > 0) await allProjects.click()
 }
 
+/**
+ * Follows a category from the searchable category picker and filters the feed by it.
+ */
 export async function filterFeedByTag(page: Page, tagLabel: string): Promise<void> {
-  const input = page.getByLabel(/^Filter by tags/)
+  await page.getByRole('button', { name: 'Add categories', exact: true }).click()
+  const input = page.getByLabel('Search categories')
+  await expect(input).toBeVisible()
   await input.fill(tagLabel)
   const option = page
     .getByRole('button', { name: new RegExp(`^${escapeRegExp(tagLabel)},`, 'i') })
     .first()
   await expect(option).toBeVisible()
   await option.click()
+  await page.getByRole('button', { name: 'Done', exact: true }).click()
+  await expect(input).toBeHidden()
+  await page.getByRole('button', { name: tagLabel, exact: true }).click()
 }
 
 export function feedCountText(total: number): RegExp {
@@ -149,6 +161,21 @@ export async function openProjectDetail(
         { timeout: 15_000 },
       )
     : null
+
+  // In the stacked gallery layouts only the front card receives clicks, so use
+  // the gallery controls to bring the requested project to the front first.
+  const nextButton = page.getByRole('button', { name: 'Next project', exact: true })
+  if ((await nextButton.count()) > 0 && (await nextButton.isVisible())) {
+    const panelTitle = page.getByTestId('detail-panel-title')
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      const currentTitle =
+        (await panelTitle.count()) > 0 ? (await panelTitle.first().textContent())?.trim() ?? '' : ''
+      if (currentTitle === title) break
+      if (await nextButton.isDisabled()) break
+      await nextButton.click()
+    }
+  }
+
   await page.getByRole('button', { name: `View details for ${title}` }).first().click()
   const modal = page.getByTestId('project-detail-modal')
   await expect(modal).toBeVisible()
@@ -180,7 +207,7 @@ export type ProjectFormValues = {
 }
 
 export async function openCreateProjectForm(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Share a project', exact: true }).click()
+  await page.getByRole('button', { name: 'Post project', exact: true }).click()
   await expect(page.getByLabel('Project title')).toBeVisible()
 }
 

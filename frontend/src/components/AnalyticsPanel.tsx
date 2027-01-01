@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { getMyAnalytics } from '../api'
 import Button from './Button'
-import { colors } from '../theme'
+import { fontMono, useTheme } from '../theme'
 import type { DailyActivity, MemberAnalytics } from '../types'
 
 const RANGE_OPTIONS = [7, 14, 30] as const
@@ -14,6 +14,8 @@ type Props = {
 }
 
 function ActivityChart({ daily, days }: { daily: DailyActivity[]; days: number }) {
+  const { colors } = useTheme()
+  const styles = useMemo(() => createStyles(colors), [colors])
   const maxValue = Math.max(1, ...daily.map((day) => Math.max(day.visits, day.githubClicks)))
   const labelEvery = Math.max(1, Math.ceil(days / 7))
   const totalVisits = daily.reduce((sum, day) => sum + day.visits, 0)
@@ -23,9 +25,9 @@ function ActivityChart({ daily, days }: { daily: DailyActivity[]; days: number }
     <View style={styles.card}>
       <Text style={styles.cardTitle}>Daily activity · last {days} days</Text>
       <View style={styles.legend}>
-        <View style={[styles.legendDot, styles.barVisits]} />
+        <View style={[styles.legendDot, { backgroundColor: colors.graph }]} />
         <Text style={styles.legendText}>Visits ({totalVisits})</Text>
-        <View style={[styles.legendDot, styles.barClicks]} />
+        <View style={[styles.legendDot, { backgroundColor: colors.graphLow }]} />
         <Text style={styles.legendText}>GitHub clicks ({totalClicks})</Text>
       </View>
 
@@ -48,14 +50,14 @@ function ActivityChart({ daily, days }: { daily: DailyActivity[]; days: number }
                 <View
                   style={[
                     styles.bar,
-                    styles.barVisits,
+                    { backgroundColor: colors.graph },
                     { height: day.visits > 0 ? Math.max(2, visitsHeight) : 0 },
                   ]}
                 />
                 <View
                   style={[
                     styles.bar,
-                    styles.barClicks,
+                    { backgroundColor: colors.graphLow },
                     { height: day.githubClicks > 0 ? Math.max(2, clicksHeight) : 0 },
                   ]}
                 />
@@ -72,6 +74,8 @@ function ActivityChart({ daily, days }: { daily: DailyActivity[]; days: number }
 }
 
 function AnalyticsPanel({ initialDays = DEFAULT_DAYS }: Props) {
+  const { colors } = useTheme()
+  const styles = useMemo(() => createStyles(colors), [colors])
   const [days, setDays] = useState<number>(initialDays)
   const [data, setData] = useState<MemberAnalytics | null>(null)
   const [loading, setLoading] = useState(true)
@@ -178,7 +182,11 @@ function AnalyticsPanel({ initialDays = DEFAULT_DAYS }: Props) {
               <Text style={styles.muted}>Share a project to start collecting analytics.</Text>
             ) : (
               data.projects.map((project) => (
-                <View key={project.id} testID={`analytics-project-${project.id}`} style={styles.projectRow}>
+                <View
+                  key={project.id}
+                  testID={`analytics-project-${project.id}`}
+                  style={styles.projectRow}
+                >
                   <Text style={styles.projectTitle} numberOfLines={1}>
                     {project.title}
                   </Text>
@@ -187,7 +195,8 @@ function AnalyticsPanel({ initialDays = DEFAULT_DAYS }: Props) {
                     style={styles.projectMetric}
                   >
                     {project.visits} {project.visits === 1 ? 'visit' : 'visits'} ·{' '}
-                    {project.githubClicks} GitHub {project.githubClicks === 1 ? 'click' : 'clicks'}
+                    {project.githubClicks} GitHub{' '}
+                    {project.githubClicks === 1 ? 'click' : 'clicks'}
                   </Text>
                   <Text
                     testID={`analytics-project-${project.id}-github`}
@@ -211,161 +220,158 @@ function AnalyticsPanel({ initialDays = DEFAULT_DAYS }: Props) {
   )
 }
 
-const styles = StyleSheet.create({
-  container: {
-    gap: 16,
-  },
-  header: {
-    gap: 4,
-  },
-  heading: {
-    fontSize: 21.6,
-    fontWeight: '700',
-    letterSpacing: -0.4,
-    color: colors.text,
-  },
-  subtitle: {
-    color: colors.muted,
-    fontSize: 13.6,
-    lineHeight: 20,
-  },
-  muted: {
-    color: colors.muted,
-    fontSize: 13.6,
-  },
-  rangeRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  rangeButton: {
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.background,
-  },
-  rangeButtonActive: {
-    backgroundColor: colors.subtleBackground,
-    borderColor: colors.accent,
-  },
-  rangeLabel: {
-    fontSize: 13,
-    fontWeight: '500',
-    color: colors.muted,
-  },
-  rangeLabelActive: {
-    color: colors.text,
-    fontWeight: '600',
-  },
-  statsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-  },
-  statTile: {
-    flexGrow: 1,
-    flexBasis: 140,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 12,
-    backgroundColor: colors.surface,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    gap: 2,
-  },
-  statValue: {
-    fontSize: 24,
-    fontWeight: '700',
-    color: colors.text,
-  },
-  statLabel: {
-    fontSize: 12,
-    fontWeight: '500',
-    color: colors.muted,
-  },
-  card: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 12,
-    backgroundColor: colors.surface,
-    paddingVertical: 16,
-    paddingHorizontal: 18,
-    gap: 12,
-  },
-  cardTitle: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: colors.text,
-  },
-  legend: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  legendDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 2,
-  },
-  legendText: {
-    color: colors.muted,
-    fontSize: 12.5,
-  },
-  chartRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 2,
-  },
-  chartColumn: {
-    flex: 1,
-    alignItems: 'center',
-    gap: 4,
-  },
-  barPair: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    justifyContent: 'center',
-    gap: 2,
-    height: CHART_HEIGHT,
-  },
-  bar: {
-    width: 4,
-    borderRadius: 2,
-  },
-  barVisits: {
-    backgroundColor: colors.accent,
-  },
-  barClicks: {
-    backgroundColor: colors.muted,
-  },
-  chartLabel: {
-    fontSize: 9.5,
-    color: colors.muted,
-  },
-  projectRow: {
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    paddingTop: 10,
-    gap: 2,
-  },
-  projectTitle: {
-    fontSize: 14.4,
-    fontWeight: '600',
-    color: colors.text,
-  },
-  projectMetric: {
-    fontSize: 13,
-    color: colors.muted,
-  },
-  errorBox: {
-    gap: 8,
-  },
-  error: {
-    color: colors.danger,
-    fontSize: 14.4,
-  },
-})
+function createStyles(colors: ReturnType<typeof useTheme>['colors']) {
+  return StyleSheet.create({
+    container: {
+      gap: 16,
+    },
+    header: {
+      gap: 4,
+    },
+    heading: {
+      fontSize: 20,
+      fontWeight: '600',
+      letterSpacing: -0.4,
+      color: colors.fg,
+    },
+    subtitle: {
+      color: colors.muted,
+      fontSize: 12.5,
+      lineHeight: 19,
+    },
+    muted: {
+      color: colors.muted,
+      fontSize: 12.5,
+    },
+    rangeRow: {
+      flexDirection: 'row',
+      gap: 6,
+    },
+    rangeButton: {
+      paddingVertical: 6,
+      paddingHorizontal: 11,
+      borderRadius: 6,
+      borderWidth: 1,
+      borderColor: colors.line,
+      backgroundColor: colors.surface,
+    },
+    rangeButtonActive: {
+      backgroundColor: colors.subtle,
+      borderColor: colors.lineStrong,
+    },
+    rangeLabel: {
+      fontSize: 12,
+      fontWeight: '500',
+      color: colors.muted,
+    },
+    rangeLabelActive: {
+      color: colors.fg,
+      fontWeight: '600',
+    },
+    statsGrid: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 10,
+    },
+    statTile: {
+      flexGrow: 1,
+      flexBasis: 140,
+      borderWidth: 1,
+      borderColor: colors.line,
+      borderRadius: 8,
+      backgroundColor: colors.surface,
+      paddingVertical: 13,
+      paddingHorizontal: 14,
+      gap: 2,
+    },
+    statValue: {
+      fontSize: 22,
+      fontWeight: '600',
+      color: colors.fg,
+    },
+    statLabel: {
+      fontFamily: fontMono,
+      fontSize: 10,
+      letterSpacing: 0.4,
+      color: colors.muted,
+    },
+    card: {
+      borderWidth: 1,
+      borderColor: colors.line,
+      borderRadius: 8,
+      backgroundColor: colors.surface,
+      paddingVertical: 15,
+      paddingHorizontal: 16,
+      gap: 11,
+    },
+    cardTitle: {
+      fontSize: 14,
+      fontWeight: '600',
+      color: colors.fg,
+    },
+    legend: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      flexWrap: 'wrap',
+      gap: 6,
+    },
+    legendDot: {
+      width: 9,
+      height: 9,
+      borderRadius: 2,
+    },
+    legendText: {
+      color: colors.muted,
+      fontSize: 11.5,
+    },
+    chartRow: {
+      flexDirection: 'row',
+      alignItems: 'flex-end',
+      gap: 2,
+    },
+    chartColumn: {
+      flex: 1,
+      alignItems: 'center',
+      gap: 4,
+    },
+    barPair: {
+      flexDirection: 'row',
+      alignItems: 'flex-end',
+      justifyContent: 'center',
+      gap: 2,
+      height: CHART_HEIGHT,
+    },
+    bar: {
+      width: 4,
+      borderRadius: 2,
+    },
+    chartLabel: {
+      fontSize: 9,
+      color: colors.muted,
+    },
+    projectRow: {
+      borderTopWidth: 1,
+      borderTopColor: colors.line,
+      paddingTop: 9,
+      gap: 2,
+    },
+    projectTitle: {
+      fontSize: 13,
+      fontWeight: '600',
+      color: colors.fg,
+    },
+    projectMetric: {
+      fontSize: 12,
+      color: colors.muted,
+    },
+    errorBox: {
+      gap: 8,
+    },
+    error: {
+      color: colors.danger,
+      fontSize: 13,
+    },
+  })
+}
 
 export default AnalyticsPanel

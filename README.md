@@ -102,22 +102,31 @@ The public project feed is served by `GET /api/projects` and works for signed-ou
 
 - `q` — case-insensitive search across project title, description, owner GitHub login/display name, and tag names/labels.
 - `tags` — optional predefined tag slugs, either repeated (`tags=react&tags=docker`) or comma-separated (`tags=react,docker`). A project must have **all** supplied tags to match. Up to 5 filter tags are allowed. If `tags` is omitted (or empty), no tag filter is applied and projects are listed unfiltered.
+- `sort` — `recent` (default, newest first), `updated` (recently updated first) or `trending` (highest GitHub stars gained in the **current** UTC month first).
 - `page` — zero-based page number (default `0`).
 - `size` — page size between 1 and 50 (default `20`).
 
-Responses are currently ordered newest first and have the shape:
+Responses have the shape below; each project also includes `starsThisMonth` (GitHub stars gained in the current UTC month):
 
 ```json
 { "items": [], "page": 0, "size": 20, "total": 0, "hasMore": false }
 ```
 
-On the frontend, the Explore feed (`frontend/src/components/ExploreFeed.tsx`) provides debounced text search, tag filters backed by the predefined tag library, result counts, and "Load more" pagination. It is available to signed-out visitors below the landing hero and to signed-in users via the Explore tab. Clicking a project card opens a large detail modal (`ProjectDetailModal.tsx`) over a dimmed, blurred backdrop; it closes via the close button, clicking outside the panel, or Escape on web.
+`GET /api/projects/stats/weekly` (public) returns the number of projects shared in the current UTC week (Monday to Sunday) plus a per-day breakdown.
+
+On the frontend, the Discover page (`frontend/src/components/ExploreFeed.tsx`) matches `docs/ui-mockups/Elevate-Gallery-Concepts.html`: top bar search, a sidebar with workspace navigation and followed categories, a **Project of the month** hero, Explore/Trending/Recent tabs, a switchable project gallery (Card Swap, 3D Cover Flow, Fan Deck, Filmstrip and grid layouts) and a right-hand **Project view** panel with real project metrics and this week's new-project activity. Clicking a project opens a detail modal (`ProjectDetailModal.tsx`); it closes via the close button, clicking outside the panel, or Escape on web. **Trending** lists projects ordered by GitHub stars gained in the current month.
+
+### Followed categories
+
+The sidebar always shows **All projects**. Members can follow specific categories (predefined tags) by searching the category library from **+ Add categories**; followed categories are stored per account via `GET`/`PUT /api/me/categories` and in local storage for anonymous visitors.
 
 ## Project of the Month
 
-Every visitor can see a **Project of the month** on the Explore page (matching
+Every visitor can see a **Project of the month** on the Discover page (matching
 `docs/ui-mockups/Elevate-Gallery-Concepts.html`): the project whose GitHub
-repository received the most stars during the current UTC month.
+repository received the most stars during the **previous** UTC month. The
+featured month is therefore always the most recently completed calendar month,
+not the month in progress.
 
 - **Monthly star tracking:** `github_repository_monthly_stars` (migration `V15`)
   stores, per repository and UTC month (`YYYY-MM`), `stars_received` for the
@@ -131,14 +140,14 @@ repository received the most stars during the current UTC month.
   without requiring a GitHub token or fetching per-star timestamps.
 - **Public API:** `GET /api/projects/project-of-the-month` returns
   `{ "month": "YYYY-MM", "project": ProjectResponse | null, "starsReceived": <int> }`
-  for the current UTC month. `project` is the project with the highest
-  `starsReceived` this month (ties break by most recently updated), or `null`
-  when no project has gained stars this month yet. Any visitor can call it;
-  no authentication or admin configuration is required.
-- **Frontend:** `ExploreFeed` renders the **Project of the month** hero row
-  (label, "Build together. Go further.", project title/description, "N stars
-  this month" and **View project**) for all visitors when a project is featured;
-  activating it opens `ProjectDetailModal`.
+  for the previous UTC month. `project` is the project with the highest
+  `starsReceived` during that month (ties break by most recently updated), or
+  `null` when no project gained stars during it. Any visitor can call it;
+  no authentication or admin configuration is required. Current-month star
+  gains drive the **Trending** feed tab instead (`GET /api/projects?sort=trending`).
+- **Frontend:** `ExploreFeed` renders the **Project of the month** hero
+  (label, "Build together. Go further.", featured project, "N stars in <Month
+  YYYY>" and **View project**); activating it opens `ProjectDetailModal`.
 
 ## Project Images
 

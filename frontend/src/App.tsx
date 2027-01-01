@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react'
 import {
   Alert,
   Image,
@@ -8,7 +8,9 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
+  useWindowDimensions,
 } from 'react-native'
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
 import { StatusBar } from 'expo-status-bar'
@@ -17,27 +19,49 @@ import {
   createProject,
   deleteProject,
   deleteProjectImage,
+  getFollowedCategories,
   getMe,
   getProfile,
   logout,
+  setFollowedCategories,
   updateProject,
   uploadProjectImage,
 } from './api'
-import Button from './components/Button'
 import AnalyticsPanel from './components/AnalyticsPanel'
+import Button from './components/Button'
+import CategoryPickerModal from './components/CategoryPickerModal'
+import DetailPanel from './components/DetailPanel'
+import Dialog from './components/Dialog'
 import ExploreFeed from './components/ExploreFeed'
-import ProjectCard from './components/ProjectCard'
+import MyProjectsPage from './components/MyProjectsPage'
 import ProjectDetailModal from './components/ProjectDetailModal'
 import ProjectForm from './components/ProjectForm'
-import { colors, layout } from './theme'
-import type { Project, ProjectImageChanges, ProjectPayload, UserProfile } from './types'
+import { ThemeProvider, fontMono, useTheme, type ThemeMode } from './theme'
+import { webAttr } from './web'
+import type { Project, ProjectImageChanges, ProjectPayload, Tag, UserProfile } from './types'
 
 type SessionState =
   | { status: 'loading' }
   | { status: 'signed-out' }
   | { status: 'signed-in'; login: string }
 
-type MainView = 'projects' | 'explore' | 'analytics'
+type MainPage = 'discover' | 'projects' | 'insights'
+
+type FormState = { mode: 'create' } | { mode: 'edit'; project: Project }
+
+const PAGE_LABELS: Record<MainPage, string> = {
+  discover: 'Discover',
+  projects: 'My projects',
+  insights: 'Insights',
+}
+
+const CATEGORY_STORAGE_KEY = 'elevate-followed-categories'
+
+const THEME_OPTIONS: { value: ThemeMode; label: string }[] = [
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+  { value: 'system', label: 'System' },
+]
 
 function openSignIn() {
   if (Platform.OS === 'web') {
@@ -62,17 +86,85 @@ function confirmDelete(): Promise<boolean> {
   })
 }
 
-function App() {
+function readLocalCategories(): Tag[] {
+  if (Platform.OS !== 'web' || typeof localStorage === 'undefined') return []
+  try {
+    const raw = localStorage.getItem(CATEGORY_STORAGE_KEY)
+    if (!raw) return []
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    const tags: Tag[] = []
+    for (const item of parsed) {
+      if (item && typeof item === 'object') {
+        const candidate = item as { name?: unknown; label?: unknown; facet?: unknown }
+        if (typeof candidate.name === 'string' && candidate.name.length > 0) {
+          tags.push({
+            name: candidate.name,
+            label: typeof candidate.label === 'string' ? candidate.label : candidate.name,
+            facet: typeof candidate.facet === 'string' ? candidate.facet : 'general',
+            description: null,
+            source: 'local',
+          })
+        }
+      }
+    }
+    return tags
+  } catch {
+    return []
+  }
+}
+
+function saveLocalCategories(tags: Tag[]) {
+  if (Platform.OS !== 'web' || typeof localStorage === 'undefined') return
+  try {
+    localStorage.setItem(
+      CATEGORY_STORAGE_KEY,
+      JSON.stringify(tags.map((tag) => ({ name: tag.name, label: tag.label, facet: tag.facet }))),
+    )
+  } catch {
+    // Ignore storage access failures.
+  }
+}
+
+function SignInGate({ title, copy, onSignIn }: { title: string; copy: string; onSignIn: () => void }) {
+  const { colors } = useTheme()
+  const styles = useMemo(() => createStyles(colors), [colors])
+  return (
+    <View style={styles.gate}>
+      <Text style={styles.gateTitle}>{title}</Text>
+      <Text style={styles.gateCopy}>{copy}</Text>
+      <Button label="Sign in with GitHub" onPress={onSignIn} />
+    </View>
+  )
+}
+
+function AppShell() {
+  const { colors, isDark, mode, setMode } = useTheme()
+  const styles = useMemo(() => createStyles(colors), [colors])
+  const { width } = useWindowDimensions()
+  const compact = width <= 1100
+  const mobile = width <= 850
+  const tiny = width <= 600
+
   const [session, setSession] = useState<SessionState>({ status: 'loading' })
   const [profile, setProfile] = useState<UserProfile | null>(null)
   const [profileError, setProfileError] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
-  const [showForm, setShowForm] = useState(false)
-  const [editingId, setEditingId] = useState<string | null>(null)
-  const [deletingId, setDeletingId] = useState<string | null>(null)
-  const [view, setView] = useState<MainView>('projects')
+  const [page, setPage] = useState<MainPage>('discover')
   const [selectedProject, setSelectedProject] = useState<Project | null>(null)
-  const closeProjectModal = useCallback(() => setSelectedProject(null), [])
+  const [modalProject, setModalProject] = useState<Project | null>(null)
+  const [formState, setFormState] = useState<FormState | null>(null)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
+  const [categoryFilter, setCategoryFilter] = useState<Tag | null>(null)
+  const [followedCategories, setFollowedCategoriesState] = useState<Tag[]>(readLocalCategories)
+  const [showCategoryPicker, setShowCategoryPicker] = useState(false)
+  const [categorySaving, setCategorySaving] = useState(false)
+  const [categoryError, setCategoryError] = useState<string | null>(null)
+  const categorySaveVersion = useRef(0)
+  const searchInputRef = useRef<ComponentRef<typeof TextInput>>(null)
+
+  const login = session.status === 'signed-in' ? session.login : null
 
   useEffect(() => {
     let cancelled = false
@@ -87,8 +179,6 @@ function App() {
       cancelled = true
     }
   }, [])
-
-  const login = session.status === 'signed-in' ? session.login : null
 
   const refreshProfile = useCallback(async (githubLogin: string) => {
     try {
@@ -120,6 +210,64 @@ function App() {
     }
   }, [login])
 
+  // Followed categories: stored on the account for signed-in members and in
+  // local storage for anonymous visitors.
+  useEffect(() => {
+    let cancelled = false
+    const local = readLocalCategories()
+    if (!login) {
+      setFollowedCategoriesState(local)
+      return
+    }
+    getFollowedCategories()
+      .then((server) => {
+        if (cancelled) return
+        if (server.length > 0) {
+          setFollowedCategoriesState(server)
+          saveLocalCategories(server)
+          return
+        }
+        if (local.length > 0) {
+          setFollowedCategories(local.map((tag) => tag.name))
+            .then((saved) => {
+              if (!cancelled) {
+                setFollowedCategoriesState(saved)
+                saveLocalCategories(saved)
+              }
+            })
+            .catch(() => {
+              if (!cancelled) setFollowedCategoriesState(local)
+            })
+          return
+        }
+        setFollowedCategoriesState([])
+      })
+      .catch(() => {
+        if (!cancelled) setFollowedCategoriesState(local)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [login])
+
+  useEffect(() => {
+    if (categoryFilter && !followedCategories.some((tag) => tag.name === categoryFilter.name)) {
+      setCategoryFilter(null)
+    }
+  }, [followedCategories, categoryFilter])
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        searchInputRef.current?.focus()
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [])
+
   async function handleSignOut() {
     try {
       await logout()
@@ -128,11 +276,37 @@ function App() {
     }
     setSession({ status: 'signed-out' })
     setProfile(null)
-    setShowForm(false)
-    setEditingId(null)
-    setView('projects')
+    setFormState(null)
+    setPage('discover')
     setSelectedProject(null)
+    setModalProject(null)
     setActionError(null)
+    setCategoryFilter(null)
+    setShowCategoryPicker(false)
+  }
+
+  function handleFollowedChange(next: Tag[]) {
+    setFollowedCategoriesState(next)
+    saveLocalCategories(next)
+    if (!login) return
+    const version = ++categorySaveVersion.current
+    setCategorySaving(true)
+    setCategoryError(null)
+    setFollowedCategories(next.map((tag) => tag.name))
+      .then((saved) => {
+        if (categorySaveVersion.current !== version) return
+        setFollowedCategoriesState(saved)
+        saveLocalCategories(saved)
+      })
+      .catch((err) => {
+        if (categorySaveVersion.current !== version) return
+        setCategoryError(
+          err instanceof Error ? err.message : 'Unable to save your followed categories.',
+        )
+      })
+      .finally(() => {
+        if (categorySaveVersion.current === version) setCategorySaving(false)
+      })
   }
 
   async function applyImageChanges(projectId: string, changes: ProjectImageChanges) {
@@ -153,15 +327,21 @@ function App() {
     setActionError(null)
     const project = await createProject(payload)
     await applyImageChanges(project.id, imageChanges)
-    setShowForm(false)
+    setFormState(null)
+    setPage('projects')
+    setSelectedProject(project)
     if (login) await refreshProfile(login)
   }
 
-  async function handleUpdate(id: string, payload: ProjectPayload, imageChanges: ProjectImageChanges) {
+  async function handleUpdate(
+    id: string,
+    payload: ProjectPayload,
+    imageChanges: ProjectImageChanges,
+  ) {
     setActionError(null)
     await updateProject(id, payload)
     await applyImageChanges(id, imageChanges)
-    setEditingId(null)
+    setFormState(null)
     if (login) await refreshProfile(login)
   }
 
@@ -171,6 +351,8 @@ function App() {
     setActionError(null)
     try {
       await deleteProject(id)
+      if (selectedProject?.id === id) setSelectedProject(null)
+      if (modalProject?.id === id) setModalProject(null)
       if (login) await refreshProfile(login)
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Unable to delete project.')
@@ -179,387 +361,693 @@ function App() {
     }
   }
 
+  function openProject(project: Project) {
+    setSelectedProject(project)
+    setModalProject(project)
+  }
+
+  function handlePostProject() {
+    if (session.status !== 'signed-in') {
+      openSignIn()
+      return
+    }
+    setFormState({ mode: 'create' })
+  }
+
+  function handlePageChange(next: MainPage) {
+    setPage(next)
+    if (next === 'projects' && login) void refreshProfile(login)
+  }
+
   const projects = profile?.projects ?? []
   const canCreate = profile ? profile.premium || projects.length < 1 : false
+  const signedIn = session.status === 'signed-in'
+
+  const sidebarWidth = mobile ? 140 : compact ? 155 : 190
+  const detailsWidth = compact ? 210 : 255
 
   return (
     <SafeAreaProvider>
       <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-        <StatusBar style="dark" />
-        <ScrollView
-          contentContainerStyle={styles.scrollContent}
-          keyboardShouldPersistTaps="handled"
-        >
-          <View style={styles.container}>
-            {session.status === 'loading' && (
-              <View style={styles.loading}>
-                <Text style={styles.muted}>Loading…</Text>
-              </View>
+        <StatusBar style={isDark ? 'light' : 'dark'} />
+        <View style={styles.app}>
+          <View {...webAttr('topbar')} style={[styles.topbar, tiny && styles.topbarTiny]}>
+            <Text style={[styles.wordmark, !mobile && { width: compact ? 125 : 162 }]}>Elevate</Text>
+            {!mobile && (
+              <Text style={styles.crumb} numberOfLines={1}>
+                Workspace / <Text style={styles.crumbActive}>{PAGE_LABELS[page]}</Text>
+              </Text>
             )}
 
+            <View style={[styles.search, tiny && styles.searchTiny]}>
+              {!tiny && <Text style={styles.searchIcon}>⌕</Text>}
+              <TextInput
+                ref={searchInputRef}
+                accessibilityLabel="Search projects"
+                value={query}
+                onChangeText={setQuery}
+                placeholder="Search projects"
+                placeholderTextColor={colors.placeholder}
+                autoCapitalize="none"
+                autoCorrect={false}
+                style={styles.searchInput}
+              />
+              {!tiny && <Text style={styles.searchKbd}>⌘K</Text>}
+            </View>
+
+            <View style={styles.themeControl} accessibilityRole="radiogroup">
+              {THEME_OPTIONS.map((option) => {
+                const active = mode === option.value
+                return (
+                  <Pressable
+                    key={option.value}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    onPress={() => setMode(option.value)}
+                    style={[styles.themeButton, active && styles.themeButtonActive]}
+                  >
+                    <Text style={[styles.themeLabel, active && styles.themeLabelActive]}>
+                      {option.label}
+                    </Text>
+                  </Pressable>
+                )
+              })}
+            </View>
+
+            {session.status === 'loading' && <Text style={styles.muted}>Loading…</Text>}
+
             {session.status === 'signed-out' && (
-              <>
-                <View style={styles.landing}>
-                  <Text style={styles.heading}>
-                    A community of students,{'\n'}supporting one another.
-                  </Text>
-                  <Text style={styles.landingCopy}>
-                    Share what you build, discover what others are creating, and help student projects
-                    reach more people.
-                  </Text>
-                  <Button label="Sign in with GitHub" onPress={openSignIn} style={styles.landingButton} />
-                </View>
-                <View style={styles.publicExplore}>
-                  <ExploreFeed onSelectProject={setSelectedProject} />
-                </View>
-              </>
+              <Button
+                label="Sign in with GitHub"
+                onPress={openSignIn}
+                style={styles.topbarButton}
+              />
             )}
 
             {session.status === 'signed-in' && (
-              <View style={styles.page}>
-                <View style={styles.topbar}>
-                  <View style={styles.nav}>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: view === 'projects' }}
-                      onPress={() => {
-                        setView('projects')
-                        if (login) void refreshProfile(login)
-                      }}
-                      style={[styles.navItem, view === 'projects' && styles.navItemActive]}
-                    >
-                      <Text style={[styles.navLabel, view === 'projects' && styles.navLabelActive]}>
-                        Your projects
-                      </Text>
-                    </Pressable>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: view === 'explore' }}
-                      onPress={() => setView('explore')}
-                      style={[styles.navItem, view === 'explore' && styles.navItemActive]}
-                    >
-                      <Text style={[styles.navLabel, view === 'explore' && styles.navLabelActive]}>
-                        Explore
-                      </Text>
-                    </Pressable>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: view === 'analytics' }}
-                      onPress={() => setView('analytics')}
-                      style={[styles.navItem, view === 'analytics' && styles.navItemActive]}
-                    >
-                      <Text style={[styles.navLabel, view === 'analytics' && styles.navLabelActive]}>
-                        Analytics
-                      </Text>
-                    </Pressable>
-                  </View>
-                  <View style={styles.topbarRight}>
-                    {profile && (
-                      <View style={styles.userChip}>
-                        {profile.avatarUrl && (
-                          <Image
-                            source={{ uri: profile.avatarUrl }}
-                            style={styles.avatar}
-                            accessibilityLabel="GitHub avatar"
-                          />
-                        )}
-                        <View style={styles.userChipText}>
-                          <Text style={styles.userName} numberOfLines={1}>
-                            {profile.displayName ?? profile.githubLogin}
-                          </Text>
-                          <Pressable
-                            accessibilityRole="link"
-                            onPress={() => {
-                              void Linking.openURL(profile.profileUrl).catch(() => {})
-                            }}
-                            hitSlop={8}
-                          >
-                            <Text style={styles.muted}>@{profile.githubLogin}</Text>
-                          </Pressable>
-                        </View>
+              <View style={styles.account}>
+                {!tiny && (
+                  <View style={styles.userChip}>
+                    <Text style={styles.userLogin} numberOfLines={1}>
+                      @{session.login}
+                    </Text>
+                    {profile?.avatarUrl ? (
+                      <Image
+                        source={{ uri: profile.avatarUrl }}
+                        style={styles.avatar}
+                        accessibilityLabel="GitHub avatar"
+                      />
+                    ) : (
+                      <View style={styles.avatarPlaceholder}>
+                        <Text style={styles.avatarInitial}>
+                          {(profile?.displayName ?? session.login).trim().charAt(0).toUpperCase()}
+                        </Text>
                       </View>
                     )}
-                    <Button
-                      label="Sign out"
-                      variant="secondary"
-                      onPress={() => void handleSignOut()}
-                      style={styles.topbarButton}
-                    />
-                  </View>
-                </View>
-
-                {view === 'projects' ? (
-                  <View style={styles.dashboard}>
-                    <View style={styles.dashboardHead}>
-                    <View style={styles.dashboardHeadText}>
-                      <Text style={styles.dashboardTitle}>Your projects</Text>
-                      <Text style={styles.subtitle}>
-                        Share something you built and let the community find it.
-                      </Text>
-                    </View>
-                    {profile && canCreate && !showForm && (
-                      <Button
-                        label="Share a project"
-                        onPress={() => {
-                          setShowForm(true)
-                          setEditingId(null)
-                        }}
-                      />
-                    )}
-                  </View>
-
-                  {profileError && <Text style={styles.formError}>{profileError}</Text>}
-                  {actionError && <Text style={styles.formError}>{actionError}</Text>}
-                  {!profile && !profileError && <Text style={styles.muted}>Loading your profile…</Text>}
-
-                  {profile && (
-                    <>
-                      {projects.length === 0 && !showForm && (
-                        <View style={styles.emptyState}>
-                          <Text style={styles.emptyText}>You haven&apos;t shared any projects yet.</Text>
-                          <Text style={styles.muted}>
-                            Add your GitHub repo so others can discover it.
-                          </Text>
-                        </View>
-                      )}
-
-                      {projects.map((project) =>
-                        editingId === project.id ? (
-                          <ProjectForm
-                            key={project.id}
-                            initial={project}
-                            submitLabel="Save changes"
-                            onSubmit={(payload, imageChanges) =>
-                              handleUpdate(project.id, payload, imageChanges)
-                            }
-                            onCancel={() => setEditingId(null)}
-                          />
-                        ) : (
-                          <ProjectCard
-                            key={project.id}
-                            project={project}
-                            onPress={() => setSelectedProject(project)}
-                            deleting={deletingId === project.id}
-                            onEdit={() => {
-                              setEditingId(project.id)
-                              setShowForm(false)
-                            }}
-                            onDelete={() => void handleDelete(project.id)}
-                          />
-                        ),
-                      )}
-
-                      {showForm && (
-                        <ProjectForm
-                          submitLabel="Share project"
-                          onSubmit={handleCreate}
-                          onCancel={() => setShowForm(false)}
-                        />
-                      )}
-
-                      {!canCreate && !showForm && (
-                        <Text style={styles.limitNote}>
-                          Free accounts can share 1 project. Premium accounts will be able to share
-                          more soon.
-                        </Text>
-                      )}
-                    </>
-                  )}
-                </View>
-                ) : view === 'explore' ? (
-                  <View style={styles.exploreView}>
-                    <ExploreFeed onSelectProject={setSelectedProject} />
-                  </View>
-                ) : (
-                  <View style={styles.exploreView}>
-                    <AnalyticsPanel />
                   </View>
                 )}
+                <Button
+                  label="Sign out"
+                  variant="secondary"
+                  onPress={() => void handleSignOut()}
+                  style={styles.signOutButton}
+                />
               </View>
             )}
           </View>
-        </ScrollView>
+
+          <View style={styles.shell}>
+            {!tiny && (
+              <View {...webAttr('sidebar')} style={[styles.sidebar, { width: sidebarWidth }]}>
+                <ScrollView
+                  style={styles.sidebarScroll}
+                  contentContainerStyle={[
+                    styles.sidebarContent,
+                    width <= 850 && styles.sidebarContentNarrow,
+                  ]}
+                >
+                  <Text style={styles.sidebarLabel}>WORKSPACE</Text>
+                  {(
+                    [
+                      { value: 'discover', label: 'Discover' },
+                      { value: 'projects', label: 'My projects' },
+                      { value: 'insights', label: 'Insights' },
+                    ] as { value: MainPage; label: string }[]
+                  ).map((item) => {
+                    const active = page === item.value
+                    return (
+                      <Pressable
+                        key={item.value}
+                        {...webAttr('nav-item')}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: active }}
+                        onPress={() => handlePageChange(item.value)}
+                        style={[styles.navItem, active && styles.navItemActive]}
+                      >
+                        <Text style={[styles.navLabel, active && styles.navLabelActive]}>
+                          {item.label}
+                        </Text>
+                      </Pressable>
+                    )
+                  })}
+
+                  <Text style={[styles.sidebarLabel, styles.categoryLabel]}>CATEGORIES</Text>
+                  <Pressable
+                    {...webAttr('filter-item')}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: categoryFilter === null }}
+                    onPress={() => setCategoryFilter(null)}
+                    style={[styles.filterItem, categoryFilter === null && styles.filterItemActive]}
+                  >
+                    <Text
+                      style={[
+                        styles.filterLabel,
+                        categoryFilter === null && styles.filterLabelActive,
+                      ]}
+                      numberOfLines={1}
+                    >
+                      All projects
+                    </Text>
+                  </Pressable>
+                  {followedCategories.map((tag) => {
+                    const active = categoryFilter?.name === tag.name
+                    return (
+                      <Pressable
+                        key={tag.name}
+                        {...webAttr('filter-item')}
+                        accessibilityRole="button"
+                        accessibilityLabel={tag.label}
+                        accessibilityState={{ selected: active }}
+                        onPress={() => setCategoryFilter(tag)}
+                        style={[styles.filterItem, active && styles.filterItemActive]}
+                      >
+                        <Text
+                          style={[styles.filterLabel, active && styles.filterLabelActive]}
+                          numberOfLines={1}
+                        >
+                          {tag.label}
+                        </Text>
+                      </Pressable>
+                    )
+                  })}
+                  <Pressable
+                    {...webAttr('filter-item')}
+                    accessibilityRole="button"
+                    accessibilityLabel="Add categories"
+                    onPress={() => setShowCategoryPicker(true)}
+                    style={styles.addCategories}
+                  >
+                    <Text style={styles.addCategoriesText} numberOfLines={1}>
+                      + Add categories
+                    </Text>
+                  </Pressable>
+                </ScrollView>
+              </View>
+            )}
+
+            <View style={styles.mainColumn}>
+              <ScrollView
+                style={styles.mainScroll}
+                contentContainerStyle={[
+                  styles.mainContent,
+                  tiny ? styles.mainContentTiny : compact ? styles.mainContentCompact : null,
+                ]}
+                keyboardShouldPersistTaps="handled"
+              >
+                {page === 'discover' && (
+                  <ExploreFeed
+                    query={query}
+                    category={categoryFilter}
+                    showPostButton={signedIn && canCreate}
+                    onPostProject={handlePostProject}
+                    onOpenCategories={() => setShowCategoryPicker(true)}
+                    selectedProjectId={selectedProject?.id ?? null}
+                    onSelectProject={setSelectedProject}
+                    onOpenProject={openProject}
+                  />
+                )}
+
+                {page === 'projects' && (
+                  <MyProjectsPage
+                    signedIn={signedIn}
+                    profile={profile}
+                    profileError={profileError}
+                    actionError={actionError}
+                    query={query}
+                    canCreate={canCreate}
+                    deletingId={deletingId}
+                    showPostButton={signedIn && canCreate}
+                    onPostProject={handlePostProject}
+                    onOpenProject={openProject}
+                    onEditProject={(project) => setFormState({ mode: 'edit', project })}
+                    onDeleteProject={(id) => void handleDelete(id)}
+                    onSignIn={openSignIn}
+                  />
+                )}
+
+                {page === 'insights' && (
+                  <View>
+                    <View style={styles.pageHeadingRow}>
+                      <Text style={styles.pageHeading} accessibilityRole="header">
+                        Insights<Text style={styles.pageHeadingDot}>.</Text>
+                      </Text>
+                    </View>
+                    {signedIn ? (
+                      <AnalyticsPanel />
+                    ) : (
+                      <SignInGate
+                        title="Sign in to see your insights"
+                        copy="Visits, GitHub clicks and GitHub stars for your own projects appear here."
+                        onSignIn={openSignIn}
+                      />
+                    )}
+                  </View>
+                )}
+              </ScrollView>
+            </View>
+
+            {!mobile && (
+              <View {...webAttr('details')} style={[styles.details, { width: detailsWidth }]}>
+                <ScrollView
+                  style={styles.detailsScroll}
+                  contentContainerStyle={[
+                    styles.detailsContent,
+                    compact && styles.detailsContentCompact,
+                  ]}
+                >
+                  <DetailPanel
+                    project={selectedProject}
+                    signedIn={signedIn}
+                    onOpenProject={openProject}
+                    onSignIn={openSignIn}
+                  />
+                </ScrollView>
+              </View>
+            )}
+          </View>
+        </View>
       </SafeAreaView>
+
       <ProjectDetailModal
-        project={selectedProject}
-        onClose={closeProjectModal}
-        signedIn={session.status === 'signed-in'}
+        project={modalProject}
+        onClose={() => setModalProject(null)}
+        signedIn={signedIn}
+      />
+
+      <Dialog
+        visible={formState !== null}
+        onClose={() => setFormState(null)}
+        maxWidth={560}
+        backdropLabel="Close project form"
+      >
+        {formState && (
+          <ScrollView
+            style={styles.formScroll}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.formScrollContent}
+          >
+            <ProjectForm
+              key={formState.mode === 'edit' ? formState.project.id : 'create'}
+              initial={formState.mode === 'edit' ? formState.project : undefined}
+              submitLabel={formState.mode === 'edit' ? 'Save changes' : 'Post project'}
+              onSubmit={async (payload, imageChanges) => {
+                if (formState.mode === 'edit') {
+                  await handleUpdate(formState.project.id, payload, imageChanges)
+                } else {
+                  await handleCreate(payload, imageChanges)
+                }
+              }}
+              onCancel={() => setFormState(null)}
+            />
+          </ScrollView>
+        )}
+      </Dialog>
+
+      <CategoryPickerModal
+        visible={showCategoryPicker}
+        onClose={() => setShowCategoryPicker(false)}
+        followed={followedCategories}
+        onChange={handleFollowedChange}
+        saving={categorySaving}
+        error={categoryError}
       />
     </SafeAreaProvider>
   )
 }
 
-const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  scrollContent: {
-    flexGrow: 1,
-    paddingBottom: 64,
-  },
-  container: {
-    width: '100%',
-    maxWidth: layout.maxWidth,
-    alignSelf: 'center',
-    paddingHorizontal: layout.gutter,
-  },
-  loading: {
-    paddingVertical: 80,
-    alignItems: 'center',
-  },
-  landing: {
-    alignItems: 'center',
-    paddingTop: 80,
-    paddingBottom: 64,
-    gap: 16,
-  },
-  heading: {
-    fontSize: 40,
-    lineHeight: 45,
-    letterSpacing: -1.5,
-    fontWeight: '700',
-    textAlign: 'center',
-    color: colors.text,
-  },
-  landingCopy: {
-    maxWidth: 440,
-    textAlign: 'center',
-    color: colors.muted,
-    fontSize: 16,
-    lineHeight: 24,
-  },
-  landingButton: {
-    alignSelf: 'center',
-  },
-  publicExplore: {
-    marginTop: 48,
-    paddingTop: 32,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-  },
-  page: {
-    paddingBottom: 64,
-  },
-  topbar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    flexWrap: 'wrap',
-    gap: 12,
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  nav: {
-    flexDirection: 'row',
-    gap: 4,
-  },
-  navItem: {
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 999,
-  },
-  navItemActive: {
-    backgroundColor: colors.subtleBackground,
-  },
-  navLabel: {
-    fontSize: 14,
-    fontWeight: '500',
-    color: colors.muted,
-  },
-  navLabelActive: {
-    color: colors.text,
-    fontWeight: '600',
-  },
-  exploreView: {
-    paddingTop: 32,
-    paddingBottom: 64,
-  },
-  topbarRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    flexWrap: 'wrap',
-    gap: 12,
-    flexShrink: 1,
-  },
-  topbarButton: {
-    alignSelf: 'center',
-  },
-  userChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    flexShrink: 1,
-  },
-  avatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-  },
-  userChipText: {
-    flexShrink: 1,
-  },
-  userName: {
-    fontSize: 14.4,
-    fontWeight: '600',
-    color: colors.text,
-  },
-  muted: {
-    color: colors.muted,
-    fontSize: 13.6,
-  },
-  dashboard: {
-    paddingTop: 32,
-    gap: 20,
-  },
-  dashboardHead: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: 16,
-    flexWrap: 'wrap',
-  },
-  dashboardHeadText: {
-    flexShrink: 1,
-    flexGrow: 1,
-  },
-  dashboardTitle: {
-    fontSize: 21.6,
-    fontWeight: '700',
-    letterSpacing: -0.4,
-    marginBottom: 4,
-    color: colors.text,
-  },
-  subtitle: {
-    color: colors.muted,
-    fontSize: 13.6,
-    lineHeight: 20,
-  },
-  emptyState: {
-    paddingVertical: 32,
-    paddingHorizontal: 24,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: colors.border,
-    borderRadius: 12,
-    alignItems: 'center',
-    gap: 4,
-  },
-  emptyText: {
-    color: colors.text,
-    fontSize: 15,
-    textAlign: 'center',
-  },
-  formError: {
-    color: colors.danger,
-    fontSize: 14.4,
-  },
-  limitNote: {
-    color: colors.muted,
-    fontSize: 13.6,
-  },
-})
+function App() {
+  return (
+    <ThemeProvider>
+      <AppShell />
+    </ThemeProvider>
+  )
+}
+
+function createStyles(colors: ReturnType<typeof useTheme>['colors']) {
+  return StyleSheet.create({
+    safeArea: {
+      flex: 1,
+      backgroundColor: colors.bg,
+    },
+    app: {
+      flex: 1,
+      backgroundColor: colors.bg,
+    },
+    topbar: {
+      height: 59,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 22,
+      paddingHorizontal: 25,
+      backgroundColor: colors.rail,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.line,
+      zIndex: 5,
+    },
+    topbarTiny: {
+      height: 'auto',
+      minHeight: 55,
+      flexWrap: 'wrap',
+      paddingVertical: 10,
+      paddingHorizontal: 12,
+      gap: 8,
+    },
+    wordmark: {
+      fontSize: 19,
+      letterSpacing: -0.8,
+      fontWeight: '600',
+      color: colors.fg,
+      flexShrink: 0,
+    },
+    crumb: {
+      fontFamily: fontMono,
+      fontSize: 12,
+      color: colors.muted,
+    },
+    crumbActive: {
+      color: colors.fg,
+      fontWeight: '500',
+    },
+    search: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 7,
+      marginLeft: 'auto',
+      maxWidth: 285,
+      minWidth: 0,
+      flex: 1,
+      backgroundColor: colors.bg,
+      borderWidth: 1,
+      borderColor: colors.line,
+      paddingVertical: 6,
+      paddingHorizontal: 9,
+      borderRadius: 6,
+    },
+    searchTiny: {
+      flexBasis: '100%',
+      maxWidth: '100%',
+      marginLeft: 0,
+    },
+    searchIcon: {
+      fontSize: 16,
+      color: colors.muted,
+    },
+    searchInput: {
+      flex: 1,
+      minWidth: 0,
+      borderWidth: 0,
+      backgroundColor: 'transparent',
+      color: colors.fg,
+      fontSize: 13,
+      padding: 0,
+    },
+    searchKbd: {
+      fontFamily: fontMono,
+      fontSize: 11,
+      color: colors.muted,
+      borderWidth: 1,
+      borderColor: colors.line,
+      borderRadius: 3,
+      paddingVertical: 2,
+      paddingHorizontal: 4,
+    },
+    themeControl: {
+      flexDirection: 'row',
+      borderWidth: 1,
+      borderColor: colors.line,
+      borderRadius: 7,
+      backgroundColor: colors.bg,
+      padding: 2,
+      gap: 2,
+      marginLeft: 0,
+    },
+    themeButton: {
+      borderWidth: 1,
+      borderColor: 'transparent',
+      borderRadius: 4,
+      paddingVertical: 4,
+      paddingHorizontal: 8,
+    },
+    themeButtonActive: {
+      backgroundColor: colors.subtle,
+      borderColor: colors.line,
+    },
+    themeLabel: {
+      fontSize: 12.5,
+      color: colors.muted,
+    },
+    themeLabelActive: {
+      color: colors.fg,
+      fontWeight: '500',
+    },
+    account: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      flexShrink: 1,
+    },
+    userChip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 7,
+      flexShrink: 1,
+    },
+    userLogin: {
+      fontSize: 12,
+      color: colors.muted,
+      maxWidth: 130,
+    },
+    avatar: {
+      width: 29,
+      height: 29,
+      borderRadius: 15,
+      backgroundColor: colors.subtle,
+    },
+    avatarPlaceholder: {
+      width: 29,
+      height: 29,
+      borderRadius: 15,
+      backgroundColor: colors.subtle,
+      borderWidth: 1,
+      borderColor: colors.line,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    avatarInitial: {
+      fontSize: 12,
+      fontWeight: '600',
+      color: colors.fg,
+    },
+    topbarButton: {
+      alignSelf: 'center',
+    },
+    signOutButton: {
+      alignSelf: 'center',
+      paddingVertical: 5,
+      paddingHorizontal: 9,
+    },
+    muted: {
+      color: colors.muted,
+      fontSize: 12,
+    },
+    gate: {
+      borderWidth: 1,
+      borderColor: colors.line,
+      borderRadius: 8,
+      backgroundColor: colors.surface,
+      padding: 24,
+      gap: 10,
+      alignItems: 'flex-start',
+      maxWidth: 480,
+    },
+    gateTitle: {
+      fontSize: 17,
+      fontWeight: '600',
+      color: colors.fg,
+    },
+    gateCopy: {
+      fontSize: 13,
+      lineHeight: 20,
+      color: colors.muted,
+    },
+    shell: {
+      flex: 1,
+      flexDirection: 'row',
+      minHeight: 0,
+    },
+    sidebar: {
+      backgroundColor: colors.rail,
+      borderRightWidth: 1,
+      borderRightColor: colors.line,
+    },
+    sidebarScroll: {
+      flex: 1,
+    },
+    sidebarContent: {
+      paddingVertical: 23,
+      paddingHorizontal: 12,
+      paddingBottom: 30,
+    },
+    sidebarContentNarrow: {
+      paddingVertical: 20,
+      paddingHorizontal: 8,
+    },
+    sidebarLabel: {
+      fontFamily: fontMono,
+      fontSize: 10,
+      lineHeight: 16,
+      letterSpacing: 1,
+      color: colors.muted,
+      paddingHorizontal: 10,
+      paddingBottom: 8,
+    },
+    categoryLabel: {
+      marginTop: 23,
+    },
+    navItem: {
+      alignItems: 'center',
+      justifyContent: 'center',
+      textAlign: 'left',
+      paddingVertical: 9,
+      paddingHorizontal: 10,
+      borderWidth: 1,
+      borderColor: 'transparent',
+      borderRadius: 6,
+      backgroundColor: 'transparent',
+      minHeight: 36,
+      marginBottom: 2,
+    },
+    navItemActive: {
+      borderColor: colors.line,
+      backgroundColor: colors.subtle,
+    },
+    navLabel: {
+      fontSize: 13.5,
+      color: colors.muted,
+      alignSelf: 'flex-start',
+    },
+    navLabelActive: {
+      color: colors.fg,
+      fontWeight: '500',
+    },
+    filterItem: {
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingVertical: 9,
+      paddingHorizontal: 10,
+      borderWidth: 1,
+      borderColor: 'transparent',
+      borderRadius: 6,
+      backgroundColor: 'transparent',
+      minHeight: 36,
+      marginBottom: 2,
+    },
+    filterItemActive: {
+      borderColor: colors.line,
+      backgroundColor: colors.subtle,
+    },
+    filterLabel: {
+      fontSize: 13.5,
+      color: colors.muted,
+      alignSelf: 'flex-start',
+    },
+    filterLabelActive: {
+      color: colors.fg,
+      fontWeight: '500',
+    },
+    addCategories: {
+      paddingVertical: 8,
+      paddingHorizontal: 10,
+      marginTop: 4,
+    },
+    addCategoriesText: {
+      fontSize: 12,
+      color: colors.muted,
+    },
+    mainColumn: {
+      flex: 1,
+      minWidth: 0,
+      backgroundColor: colors.bg,
+    },
+    mainScroll: {
+      flex: 1,
+    },
+    mainContent: {
+      paddingTop: 29,
+      paddingHorizontal: 28,
+      paddingBottom: 36,
+    },
+    mainContentCompact: {
+      paddingTop: 23,
+      paddingHorizontal: 18,
+      paddingBottom: 32,
+    },
+    mainContentTiny: {
+      paddingTop: 17,
+      paddingHorizontal: 12,
+      paddingBottom: 28,
+    },
+    pageHeadingRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      flexWrap: 'wrap',
+      gap: 12,
+      marginBottom: 19,
+    },
+    pageHeading: {
+      fontSize: 33,
+      lineHeight: 36,
+      fontWeight: '600',
+      letterSpacing: -1.5,
+      color: colors.fg,
+    },
+    pageHeadingDot: {
+      color: colors.muted,
+    },
+    details: {
+      backgroundColor: colors.rail,
+      borderLeftWidth: 1,
+      borderLeftColor: colors.line,
+    },
+    detailsScroll: {
+      flex: 1,
+    },
+    detailsContent: {
+      paddingVertical: 20,
+      paddingHorizontal: 17,
+    },
+    detailsContentCompact: {
+      paddingVertical: 18,
+      paddingHorizontal: 12,
+    },
+    formScroll: {
+      flexShrink: 1,
+    },
+    formScrollContent: {
+      flexGrow: 0,
+    },
+  })
+}
 
 export default App

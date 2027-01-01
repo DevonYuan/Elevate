@@ -75,82 +75,91 @@ class ProjectOfTheMonthTests {
 		projectService.refreshGitHubStats(project.id());
 	}
 
+	private void recordMonthlyGain(String repositoryFullName, String month, int starsReceived,
+			int lastObservedStars) {
+		monthlyStars.save(new GitHubRepositoryMonthlyStars(repositoryFullName, month, starsReceived,
+				lastObservedStars, Instant.now()));
+	}
+
 	@Test
-	void publicCurrentReturnsTheMonthAndNullWithoutMonthlyGains() throws Exception {
+	void publicPreviousMonthReturnsTheMonthAndNullWithoutMonthlyGains() throws Exception {
 		mockMvc.perform(get("/api/projects/project-of-the-month"))
 			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.month").value(ProjectOfTheMonthService.currentMonth()))
+			.andExpect(jsonPath("$.month").value(ProjectOfTheMonthService.previousMonth()))
 			.andExpect(jsonPath("$.project").value(nullValue()))
 			.andExpect(jsonPath("$.starsReceived").value(0));
 
-		// Existing star totals on first observation are a baseline, not this month's gains.
+		// Current-month observations never count toward the previous month's feature.
 		User owner = syncUser(9510001L, "monthly-baseline-owner");
 		ProjectResponse project = createProject(owner, "Monthly Baseline", 10);
-		updateStars(owner, project, 10);
+		updateStars(owner, project, 14);
 
 		mockMvc.perform(get("/api/projects/project-of-the-month"))
 			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.month").value(ProjectOfTheMonthService.currentMonth()))
+			.andExpect(jsonPath("$.month").value(ProjectOfTheMonthService.previousMonth()))
 			.andExpect(jsonPath("$.project").value(nullValue()))
 			.andExpect(jsonPath("$.starsReceived").value(0));
 	}
 
 	@Test
-	void projectWithMostStarsGainedThisMonthIsFeaturedNotTheHighestTotal() throws Exception {
+	void projectWithMostStarsGainedLastMonthIsFeaturedNotTheHighestTotal() throws Exception {
 		User ownerA = syncUser(9510011L, "monthly-owner-a");
 		User ownerB = syncUser(9510012L, "monthly-owner-b");
 		ProjectResponse projectA = createProject(ownerA, "Monthly Total Leader", 100);
 		ProjectResponse projectB = createProject(ownerB, "Monthly Gain Leader", 20);
+		updateStars(ownerA, projectA, 102);
+		updateStars(ownerB, projectB, 25);
 
-		updateStars(ownerA, projectA, 102); // +2
-		updateStars(ownerB, projectB, 25); // +5
+		String previousMonth = ProjectOfTheMonthService.previousMonth();
+		recordMonthlyGain("monthly-owner-a/monthly-total-leader", previousMonth, 2, 102);
+		recordMonthlyGain("monthly-owner-b/monthly-gain-leader", previousMonth, 5, 25);
+		// Current month gains are ignored: the feature always uses the previous month.
+		recordMonthlyGain("monthly-owner-a/monthly-total-leader",
+				ProjectOfTheMonthService.currentMonth(), 50, 102);
 
 		mockMvc.perform(get("/api/projects/project-of-the-month"))
 			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.month").value(ProjectOfTheMonthService.currentMonth()))
+			.andExpect(jsonPath("$.month").value(previousMonth))
 			.andExpect(jsonPath("$.project.id").value(projectB.id().toString()))
 			.andExpect(jsonPath("$.project.title").value("Monthly Gain Leader"))
 			.andExpect(jsonPath("$.project.githubStats.stars").value(25))
 			.andExpect(jsonPath("$.starsReceived").value(5));
 
-		String month = ProjectOfTheMonthService.currentMonth();
 		GitHubRepositoryMonthlyStars rowA = monthlyStars
-			.findByRepositoryFullNameAndMonth("monthly-owner-a/monthly-total-leader", month)
+			.findByRepositoryFullNameAndMonth("monthly-owner-a/monthly-total-leader", previousMonth)
 			.orElseThrow();
 		GitHubRepositoryMonthlyStars rowB = monthlyStars
-			.findByRepositoryFullNameAndMonth("monthly-owner-b/monthly-gain-leader", month)
+			.findByRepositoryFullNameAndMonth("monthly-owner-b/monthly-gain-leader", previousMonth)
 			.orElseThrow();
 		assertThat(rowA.getStarsReceived()).isEqualTo(2);
-		assertThat(rowA.getLastObservedStars()).isEqualTo(102);
 		assertThat(rowB.getStarsReceived()).isEqualTo(5);
-		assertThat(rowB.getLastObservedStars()).isEqualTo(25);
 	}
 
 	@Test
-	void leaderUpdatesAsMoreStarsArriveAndDecreasesDoNotIncreaseTheCount() throws Exception {
+	void leaderTracksLastMonthStandingsAndIgnoresZeroGains() throws Exception {
 		User ownerA = syncUser(9510021L, "monthly-update-owner-a");
 		User ownerB = syncUser(9510022L, "monthly-update-owner-b");
 		ProjectResponse projectA = createProject(ownerA, "Monthly Update Alpha", 50);
 		ProjectResponse projectB = createProject(ownerB, "Monthly Update Beta", 10);
+		updateStars(ownerA, projectA, 59);
+		updateStars(ownerB, projectB, 16);
 
-		updateStars(ownerB, projectB, 16); // +6
+		String previousMonth = ProjectOfTheMonthService.previousMonth();
+		recordMonthlyGain("monthly-update-owner-a/monthly-update-alpha", previousMonth, 0, 59);
+		recordMonthlyGain("monthly-update-owner-b/monthly-update-beta", previousMonth, 6, 16);
+
 		mockMvc.perform(get("/api/projects/project-of-the-month"))
+			.andExpect(jsonPath("$.month").value(previousMonth))
 			.andExpect(jsonPath("$.project.id").value(projectB.id().toString()))
 			.andExpect(jsonPath("$.starsReceived").value(6));
 
-		updateStars(ownerA, projectA, 59); // +9
-		mockMvc.perform(get("/api/projects/project-of-the-month"))
-			.andExpect(jsonPath("$.project.id").value(projectA.id().toString()))
-			.andExpect(jsonPath("$.starsReceived").value(9));
-
-		// Losing stars reduces the month's net gain (clamped at zero) but never adds to it.
-		updateStars(ownerB, projectB, 12); // -4 from 16, so 6 - 4 = 2
-		String month = ProjectOfTheMonthService.currentMonth();
-		GitHubRepositoryMonthlyStars rowB = monthlyStars
-			.findByRepositoryFullNameAndMonth("monthly-update-owner-b/monthly-update-beta", month)
+		GitHubRepositoryMonthlyStars rowA = monthlyStars
+			.findByRepositoryFullNameAndMonth("monthly-update-owner-a/monthly-update-alpha",
+					previousMonth)
 			.orElseThrow();
-		assertThat(rowB.getStarsReceived()).isEqualTo(2);
-		assertThat(rowB.getLastObservedStars()).isEqualTo(12);
+		rowA.update(9, 59, Instant.now());
+		monthlyStars.save(rowA);
+
 		mockMvc.perform(get("/api/projects/project-of-the-month"))
 			.andExpect(jsonPath("$.project.id").value(projectA.id().toString()))
 			.andExpect(jsonPath("$.starsReceived").value(9));
@@ -162,10 +171,15 @@ class ProjectOfTheMonthTests {
 		User ownerB = syncUser(9510032L, "monthly-delete-owner-b");
 		ProjectResponse projectA = createProject(ownerA, "Monthly Delete Alpha", 10);
 		ProjectResponse projectB = createProject(ownerB, "Monthly Delete Beta", 5);
+		updateStars(ownerA, projectA, 15);
+		updateStars(ownerB, projectB, 7);
 
-		updateStars(ownerA, projectA, 15); // +5
-		updateStars(ownerB, projectB, 7); // +2
+		String previousMonth = ProjectOfTheMonthService.previousMonth();
+		recordMonthlyGain("monthly-delete-owner-a/monthly-delete-alpha", previousMonth, 5, 15);
+		recordMonthlyGain("monthly-delete-owner-b/monthly-delete-beta", previousMonth, 2, 7);
+
 		mockMvc.perform(get("/api/projects/project-of-the-month"))
+			.andExpect(jsonPath("$.month").value(previousMonth))
 			.andExpect(jsonPath("$.project.id").value(projectA.id().toString()))
 			.andExpect(jsonPath("$.starsReceived").value(5));
 
@@ -178,6 +192,7 @@ class ProjectOfTheMonthTests {
 		projectService.delete(ownerB, projectB.id());
 		mockMvc.perform(get("/api/projects/project-of-the-month"))
 			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.month").value(previousMonth))
 			.andExpect(jsonPath("$.project").value(nullValue()))
 			.andExpect(jsonPath("$.starsReceived").value(0));
 	}

@@ -229,15 +229,16 @@ list):
 
 - Form inputs: `"Project title"`, `"Project description"`,
   `"GitHub repository URL"`.
-- Explore feed: `"Search projects"` input and the `"Filter by tags…"` picker.
+- Discover feed: `"Search projects"` top-bar input, `Explore`/`Trending`/`Recent` tabs, and the category picker (`Add categories`, `Search categories`, `All projects`).
 - Cards: `project-<id>-activity`, `project-<id>-github-stats`.
 - Analytics: `analytics-total-*`, `analytics-project-<id>-*`.
 - Detail modal: `project-detail-modal`, `detail-activity-summary`,
   `detail-github-summary`, `refresh-github-stats`, `star-toggle`,
   `watch-toggle`.
 - Project of the month: `project-of-the-month`, `project-of-the-month-title`,
-  `project-of-the-month-stars` (Explore hero and clickable `View <title> project`
-  row).
+  `project-of-the-month-stars`, `project-of-the-month-empty` (Discover hero and
+  clickable `View <title> project` row), plus `detail-panel-title` for the
+  selected project in the right-hand panel.
 
 ## Failure artifacts
 

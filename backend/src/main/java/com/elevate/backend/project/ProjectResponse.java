@@ -12,7 +12,8 @@ import java.util.function.Function;
 
 public record ProjectResponse(UUID id, String title, String description, String githubUrl,
 				List<TagResponse> tags, List<ProjectImageResponse> images, ProjectActivitySummary activity,
-				GitHubRepositoryStats githubStats, Owner owner, Instant createdAt, Instant updatedAt) {
+		GitHubRepositoryStats githubStats, int starsThisMonth, Owner owner, Instant createdAt,
+		Instant updatedAt) {
 
 	public record Owner(UUID id, String githubLogin, String displayName, String avatarUrl, String profileUrl) {
 
@@ -24,7 +25,7 @@ public record ProjectResponse(UUID id, String title, String description, String 
 	}
 
 		public static ProjectResponse from(Project project, Function<String, String> imageUrlResolver,
-				ProjectActivitySummary activity, GitHubRepositoryStats githubStats) {
+			ProjectActivitySummary activity, GitHubRepositoryStats githubStats, int starsThisMonth) {
 				List<TagResponse> tagResponses = project.getTags()
 						.stream()
 						.sorted(Comparator.comparing(Tag::getLabel, String.CASE_INSENSITIVE_ORDER))
@@ -37,7 +38,7 @@ public record ProjectResponse(UUID id, String title, String description, String 
 						.toList();
 				return new ProjectResponse(project.getId(), project.getTitle(), project.getDescription(),
 								project.getGithubUrl(), tagResponses, imageResponses,
-								activity == null ? ProjectActivitySummary.EMPTY : activity, githubStats,
+					activity == null ? ProjectActivitySummary.EMPTY : activity, githubStats, starsThisMonth,
 								Owner.from(project.getOwner()), project.getCreatedAt(), project.getUpdatedAt());
 	}
 

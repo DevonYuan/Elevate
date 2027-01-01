@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { colors } from '../theme'
 
 type Props = {
   disabled?: boolean
@@ -17,9 +16,9 @@ const IMAGE_EXTENSIONS: Record<string, string> = {
 }
 
 const baseStyle: CSSProperties = {
-  border: `1px dashed ${colors.border}`,
-  borderRadius: 10,
-  padding: '16px',
+  border: '1px dashed var(--el-line)',
+  borderRadius: 6,
+  padding: '14px',
   display: 'flex',
   flexDirection: 'column',
   alignItems: 'center',
@@ -27,7 +26,7 @@ const baseStyle: CSSProperties = {
   gap: '10px',
   width: '100%',
   textAlign: 'center',
-  backgroundColor: colors.background,
+  backgroundColor: 'var(--el-bg)',
   transition: 'border-color 120ms ease, background-color 120ms ease, opacity 120ms ease',
   boxSizing: 'border-box',
 }
@@ -44,18 +43,18 @@ const overlayStyle: CSSProperties = {
   gap: '8px',
   padding: '24px',
   boxSizing: 'border-box',
-  backgroundColor: 'rgba(255, 255, 255, 0.88)',
-  border: `2px dashed ${colors.accent}`,
+  backgroundColor: 'rgba(17, 17, 17, 0.82)',
+  border: '2px dashed var(--el-fg)',
   fontSize: '18px',
   fontWeight: 600,
-  color: colors.text,
+  color: 'var(--el-fg)',
   textAlign: 'center',
 }
 
 const overlayHintStyle: CSSProperties = {
   fontSize: '13px',
   fontWeight: 400,
-  color: colors.muted,
+  color: 'var(--el-muted)',
 }
 
 function isFileDrag(event: DragEvent): boolean {
@@ -239,8 +238,8 @@ function ImageDropZone({ disabled = false, onFiles, onError, children }: Props) 
         aria-disabled={disabled || undefined}
         style={{
           ...baseStyle,
-          borderColor: dragging ? colors.accent : colors.border,
-          backgroundColor: dragging ? colors.subtleBackground : colors.background,
+          borderColor: dragging ? 'var(--el-fg)' : 'var(--el-line)',
+          backgroundColor: dragging ? 'var(--el-subtle)' : 'var(--el-bg)',
           opacity: disabled ? 0.6 : 1,
         }}
       >
