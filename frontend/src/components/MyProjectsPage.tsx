@@ -3,6 +3,7 @@ import { StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent } f
 import Button from './Button'
 import ProjectCard from './ProjectCard'
 import { useTheme } from '../theme'
+import { webAttr } from '../web'
 import type { Project, UserProfile } from '../types'
 
 type Props = {
@@ -49,7 +50,7 @@ function MyProjectsPage({
     return (
       <View style={styles.container}>
         <View style={styles.headingRow}>
-          <Text style={styles.heading} accessibilityRole="header">
+          <Text {...webAttr('page-heading')} style={styles.heading} accessibilityRole="header">
             My projects<Text style={styles.headingDot}>.</Text>
           </Text>
         </View>
@@ -82,11 +83,11 @@ function MyProjectsPage({
 
   return (
     <View style={styles.container}>
-      <View style={styles.headingRow}>
-        <Text style={styles.heading} accessibilityRole="header">
-        {showPostButton && <Button label="Post project" onPress={onPostProject} />}
+      <View style={[styles.headingRow, styles.headingRowWithSubtitle]}>
+        <Text {...webAttr('page-heading')} style={styles.heading} accessibilityRole="header">
           My projects<Text style={styles.headingDot}>.</Text>
         </Text>
+        {showPostButton && <Button label="Post project" onPress={onPostProject} />}
       </View>
       <Text style={styles.subtitle}>
         Share something you built and let the community find it.
@@ -147,6 +148,10 @@ function createStyles(colors: ReturnType<typeof useTheme>['colors']) {
       alignItems: 'center',
       justifyContent: 'space-between',
       gap: 12,
+      // 19px matches the shared page heading spacing on Discover and Insights.
+      marginBottom: 19,
+    },
+    headingRowWithSubtitle: {
       marginBottom: 6,
     },
     heading: {

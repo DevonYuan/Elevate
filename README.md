@@ -118,7 +118,7 @@ On the frontend, the Discover page (`frontend/src/components/ExploreFeed.tsx`) m
 
 ### Followed categories
 
-The sidebar always shows **All projects**. Members can follow specific categories (predefined tags) by searching the category library from **+ Add categories**; followed categories are stored per account via `GET`/`PUT /api/me/categories` and in local storage for anonymous visitors.
+The sidebar always shows **All projects**. Members can follow specific categories (predefined tags) by searching the category library from **+ Add categories**; followed categories are stored per account in the `user_followed_categories` table via `GET`/`PUT /api/me/categories`. Anonymous visitors cannot follow categories — the picker asks them to sign in with GitHub, because the list belongs to an account.
 
 ## Project of the Month
 

@@ -124,7 +124,8 @@ export async function clearFeedFilters(page: Page): Promise<void> {
 }
 
 /**
- * Follows a category from the searchable category picker and filters the feed by it.
+ * Opens the searchable category picker, follows a category and filters the feed by it.
+ * Requires a signed-in session: followed categories are stored on the member's account.
  */
 export async function filterFeedByTag(page: Page, tagLabel: string): Promise<void> {
   await page.getByRole('button', { name: 'Add categories', exact: true }).click()
@@ -139,6 +140,24 @@ export async function filterFeedByTag(page: Page, tagLabel: string): Promise<voi
   await page.getByRole('button', { name: 'Done', exact: true }).click()
   await expect(input).toBeHidden()
   await page.getByRole('button', { name: tagLabel, exact: true }).click()
+}
+
+/**
+ * Anonymous visitors cannot follow categories: the picker only offers a GitHub sign-in.
+ */
+export async function expectCategoriesRequireSignIn(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Add categories', exact: true }).click()
+  await expect(page.getByText('Follow categories', { exact: true })).toBeVisible()
+  await expect(
+    page.getByText(
+      'Sign in to follow categories. Your followed categories are saved to your account and appear in the sidebar on every device.',
+    ),
+  ).toBeVisible()
+  await expect(page.getByLabel('Search categories')).toHaveCount(0)
+  await expect(
+    page.getByRole('button', { name: 'Sign in with GitHub', exact: true }).last(),
+  ).toBeVisible()
+  await page.getByRole('button', { name: 'Close categories', exact: true }).click()
 }
 
 export function feedCountText(total: number): RegExp {

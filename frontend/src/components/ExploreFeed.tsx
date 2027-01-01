@@ -511,7 +511,7 @@ function ExploreFeed({
   return (
     <View style={styles.container}>
       <View style={styles.headingRow}>
-        <Text style={styles.heading} accessibilityRole="header">
+        <Text {...webAttr('page-heading')} style={styles.heading} accessibilityRole="header">
           Discover<Text style={styles.headingDot}>.</Text>
         </Text>
         <View style={styles.headingActions}>

@@ -146,6 +146,18 @@ export class SessionApi {
     })
     return expectJson(response, 'POST activity')
   }
+
+  async getFollowedCategories(): Promise<Array<{ name: string; label: string; facet: string }>> {
+    const response = await this.context.request.get(backendUrl('/api/me/categories'))
+    return expectJson(response, 'GET /api/me/categories')
+  }
+
+  async replaceFollowedCategories(tags: string[]): Promise<Array<{ name: string; label: string }>> {
+    const response = await this.context.request.put(backendUrl('/api/me/categories'), {
+      data: { tags },
+    })
+    return expectJson(response, 'PUT /api/me/categories')
+  }
 }
 
 /** Wait until the backend reports the expected activity counts for a project. */

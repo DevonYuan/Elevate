@@ -11,13 +11,24 @@ const MAX_FOLLOWED = 20
 type Props = {
   visible: boolean
   onClose: () => void
+  signedIn?: boolean
+  onSignIn?: () => void
   followed: Tag[]
   onChange: (next: Tag[]) => void
   saving?: boolean
   error?: string | null
 }
 
-function CategoryPickerModal({ visible, onClose, followed, onChange, saving, error }: Props) {
+function CategoryPickerModal({
+  visible,
+  onClose,
+  signedIn = false,
+  onSignIn,
+  followed,
+  onChange,
+  saving,
+  error,
+}: Props) {
   const { colors } = useTheme()
   const styles = useMemo(() => createStyles(colors), [colors])
   const [query, setQuery] = useState('')
@@ -26,7 +37,7 @@ function CategoryPickerModal({ visible, onClose, followed, onChange, saving, err
   const [searchError, setSearchError] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!visible) return
+    if (!visible || !signedIn) return
     const controller = new AbortController()
     setLoading(true)
     setSearchError(null)
@@ -49,10 +60,38 @@ function CategoryPickerModal({ visible, onClose, followed, onChange, saving, err
       clearTimeout(timeout)
       controller.abort()
     }
-  }, [query, visible])
+  }, [query, signedIn, visible])
 
   const followedNames = new Set(followed.map((tag) => tag.name))
   const atLimit = followed.length >= MAX_FOLLOWED
+
+  if (!signedIn) {
+    return (
+      <Dialog visible={visible} onClose={onClose} maxWidth={480} backdropLabel="Close categories">
+        <View style={styles.content}>
+          <View style={styles.headRow}>
+            <Text style={styles.heading}>Follow categories</Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close categories"
+              onPress={onClose}
+              style={styles.closeButton}
+              hitSlop={8}
+            >
+              <Text style={styles.closeButtonText}>×</Text>
+            </Pressable>
+          </View>
+          <Text style={styles.subtitle}>
+            Sign in to follow categories. Your followed categories are saved to your account and
+            appear in the sidebar on every device.
+          </Text>
+          <View style={[styles.actions, styles.gateActions]}>
+            <Button label="Sign in with GitHub" onPress={() => onSignIn?.()} />
+          </View>
+        </View>
+      </Dialog>
+    )
+  }
 
   function toggle(tag: Tag) {
     if (followedNames.has(tag.name)) {
@@ -344,6 +383,10 @@ function createStyles(colors: ReturnType<typeof useTheme>['colors']) {
       justifyContent: 'flex-end',
       gap: 12,
       paddingTop: 2,
+    },
+    gateActions: {
+      justifyContent: 'flex-start',
+      paddingTop: 6,
     },
   })
 }

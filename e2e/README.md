@@ -229,7 +229,7 @@ list):
 
 - Form inputs: `"Project title"`, `"Project description"`,
   `"GitHub repository URL"`.
-- Discover feed: `"Search projects"` top-bar input, `Explore`/`Trending`/`Recent` tabs, and the category picker (`Add categories`, `Search categories`, `All projects`).
+- Discover feed: `"Search projects"` top-bar input, `Explore`/`Trending`/`Recent` tabs, and the category picker (`Add categories`, `Search categories`, `All projects`). Following categories requires a signed-in session — for anonymous visitors the picker only shows the `Follow categories` sign-in gate, and followed categories are read back from the `user_followed_categories` table.
 - Cards: `project-<id>-activity`, `project-<id>-github-stats`.
 - Analytics: `analytics-total-*`, `analytics-project-<id>-*`.
 - Detail modal: `project-detail-modal`, `detail-activity-summary`,

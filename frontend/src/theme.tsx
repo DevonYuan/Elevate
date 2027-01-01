@@ -144,6 +144,9 @@ body {
 ::-webkit-scrollbar-thumb { background: var(--el-line-strong); border-radius: 4px; }
 
 [data-elevate="hero"] { position: relative; isolation: isolate; }
+/* Display headings use tight negative tracking, which cramps the word space.
+   Widen it proportionally so multi-word headings ("My projects.") read evenly. */
+[data-elevate="page-heading"] { word-spacing: 0.2em; }
 [data-elevate="hero-fade"] {
   position: absolute;
   inset: 0;

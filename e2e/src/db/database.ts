@@ -207,4 +207,12 @@ export class Database {
     )
     return rows[0] ?? null
   }
+
+  async getFollowedCategories(userId: string): Promise<string[]> {
+    const rows = await this.query<{ tag_name: string }>(
+      'SELECT tag_name FROM user_followed_categories WHERE user_id = $1 ORDER BY position ASC, tag_name ASC',
+      [userId],
+    )
+    return rows.map((row) => row.tag_name)
+  }
 }

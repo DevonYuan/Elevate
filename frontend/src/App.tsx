@@ -55,8 +55,6 @@ const PAGE_LABELS: Record<MainPage, string> = {
   insights: 'Insights',
 }
 
-const CATEGORY_STORAGE_KEY = 'elevate-followed-categories'
-
 const THEME_OPTIONS: { value: ThemeMode; label: string }[] = [
   { value: 'light', label: 'Light' },
   { value: 'dark', label: 'Dark' },
@@ -84,46 +82,6 @@ function confirmDelete(): Promise<boolean> {
       { text: 'Delete', style: 'destructive', onPress: () => resolve(true) },
     ])
   })
-}
-
-function readLocalCategories(): Tag[] {
-  if (Platform.OS !== 'web' || typeof localStorage === 'undefined') return []
-  try {
-    const raw = localStorage.getItem(CATEGORY_STORAGE_KEY)
-    if (!raw) return []
-    const parsed: unknown = JSON.parse(raw)
-    if (!Array.isArray(parsed)) return []
-    const tags: Tag[] = []
-    for (const item of parsed) {
-      if (item && typeof item === 'object') {
-        const candidate = item as { name?: unknown; label?: unknown; facet?: unknown }
-        if (typeof candidate.name === 'string' && candidate.name.length > 0) {
-          tags.push({
-            name: candidate.name,
-            label: typeof candidate.label === 'string' ? candidate.label : candidate.name,
-            facet: typeof candidate.facet === 'string' ? candidate.facet : 'general',
-            description: null,
-            source: 'local',
-          })
-        }
-      }
-    }
-    return tags
-  } catch {
-    return []
-  }
-}
-
-function saveLocalCategories(tags: Tag[]) {
-  if (Platform.OS !== 'web' || typeof localStorage === 'undefined') return
-  try {
-    localStorage.setItem(
-      CATEGORY_STORAGE_KEY,
-      JSON.stringify(tags.map((tag) => ({ name: tag.name, label: tag.label, facet: tag.facet }))),
-    )
-  } catch {
-    // Ignore storage access failures.
-  }
 }
 
 function SignInGate({ title, copy, onSignIn }: { title: string; copy: string; onSignIn: () => void }) {
@@ -157,7 +115,7 @@ function AppShell() {
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [categoryFilter, setCategoryFilter] = useState<Tag | null>(null)
-  const [followedCategories, setFollowedCategoriesState] = useState<Tag[]>(readLocalCategories)
+  const [followedCategories, setFollowedCategoriesState] = useState<Tag[]>([])
   const [showCategoryPicker, setShowCategoryPicker] = useState(false)
   const [categorySaving, setCategorySaving] = useState(false)
   const [categoryError, setCategoryError] = useState<string | null>(null)
@@ -210,40 +168,20 @@ function AppShell() {
     }
   }, [login])
 
-  // Followed categories: stored on the account for signed-in members and in
-  // local storage for anonymous visitors.
+  // Followed categories live on the account: only signed-in members can follow
+  // categories, and the list is stored in the database.
   useEffect(() => {
     let cancelled = false
-    const local = readLocalCategories()
     if (!login) {
-      setFollowedCategoriesState(local)
+      setFollowedCategoriesState([])
       return
     }
     getFollowedCategories()
       .then((server) => {
-        if (cancelled) return
-        if (server.length > 0) {
-          setFollowedCategoriesState(server)
-          saveLocalCategories(server)
-          return
-        }
-        if (local.length > 0) {
-          setFollowedCategories(local.map((tag) => tag.name))
-            .then((saved) => {
-              if (!cancelled) {
-                setFollowedCategoriesState(saved)
-                saveLocalCategories(saved)
-              }
-            })
-            .catch(() => {
-              if (!cancelled) setFollowedCategoriesState(local)
-            })
-          return
-        }
-        setFollowedCategoriesState([])
+        if (!cancelled) setFollowedCategoriesState(server)
       })
       .catch(() => {
-        if (!cancelled) setFollowedCategoriesState(local)
+        if (!cancelled) setFollowedCategoriesState([])
       })
     return () => {
       cancelled = true
@@ -282,12 +220,11 @@ function AppShell() {
     setModalProject(null)
     setActionError(null)
     setCategoryFilter(null)
+    setFollowedCategoriesState([])
     setShowCategoryPicker(false)
   }
 
   function handleFollowedChange(next: Tag[]) {
-    setFollowedCategoriesState(next)
-    saveLocalCategories(next)
     if (!login) return
     const version = ++categorySaveVersion.current
     setCategorySaving(true)
@@ -296,7 +233,6 @@ function AppShell() {
       .then((saved) => {
         if (categorySaveVersion.current !== version) return
         setFollowedCategoriesState(saved)
-        saveLocalCategories(saved)
       })
       .catch((err) => {
         if (categorySaveVersion.current !== version) return
@@ -608,7 +544,7 @@ function AppShell() {
                 {page === 'insights' && (
                   <View>
                     <View style={styles.pageHeadingRow}>
-                      <Text style={styles.pageHeading} accessibilityRole="header">
+                      <Text {...webAttr('page-heading')} style={styles.pageHeading} accessibilityRole="header">
                         Insights<Text style={styles.pageHeadingDot}>.</Text>
                       </Text>
                     </View>
@@ -686,6 +622,8 @@ function AppShell() {
       <CategoryPickerModal
         visible={showCategoryPicker}
         onClose={() => setShowCategoryPicker(false)}
+        signedIn={Boolean(login)}
+        onSignIn={openSignIn}
         followed={followedCategories}
         onChange={handleFollowedChange}
         saving={categorySaving}
