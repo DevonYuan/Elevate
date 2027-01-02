@@ -24,8 +24,6 @@ export type ThemeColors = {
   accent: string
   onAccent: string
   spot: string
-  hero: string
-  heroFade: string
   graph: string
   graphLow: string
   shadow: string
@@ -47,8 +45,6 @@ export const darkColors: ThemeColors = {
   accent: '#efefef',
   onAccent: '#161616',
   spot: 'rgba(255, 255, 255, 0.14)',
-  hero: '#1b1b1b',
-  heroFade: 'rgba(27, 27, 27, 0.95)',
   graph: '#bcbcbc',
   graphLow: '#565656',
   shadow: 'rgba(0, 0, 0, 0.33)',
@@ -69,8 +65,6 @@ export const lightColors: ThemeColors = {
   accent: '#20201f',
   onAccent: '#ffffff',
   spot: 'rgba(30, 30, 30, 0.075)',
-  hero: '#eeefed',
-  heroFade: 'rgba(238, 239, 237, 0.96)',
   graph: '#5b5b58',
   graphLow: '#b9b9b6',
   shadow: 'rgba(0, 0, 0, 0.07)',
@@ -113,8 +107,6 @@ function applyCssVariables(colors: ThemeColors, resolved: ResolvedTheme) {
     '--el-accent': colors.accent,
     '--el-on-accent': colors.onAccent,
     '--el-spot': colors.spot,
-    '--el-hero': colors.hero,
-    '--el-hero-fade': colors.heroFade,
     '--el-graph': colors.graph,
     '--el-graph-low': colors.graphLow,
     '--el-shadow': colors.shadow,
@@ -143,26 +135,12 @@ body {
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--el-line-strong); border-radius: 4px; }
 
-[data-elevate="hero"] { position: relative; isolation: isolate; }
 /* Display headings use tight negative tracking, which cramps the word space.
    Widen it proportionally so multi-word headings ("My projects.") read evenly. */
 [data-elevate="page-heading"] { word-spacing: 0.2em; }
-[data-elevate="hero-fade"] {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(90deg, var(--el-hero) 3%, var(--el-hero-fade) 24%, transparent 92%);
-}
-[data-elevate="hero-shine"] {
-  background: linear-gradient(100deg, var(--el-muted), var(--el-fg), var(--el-muted), var(--el-fg));
-  background-clip: text;
-  -webkit-background-clip: text;
-  color: transparent;
-  -webkit-text-fill-color: transparent;
-  background-size: 250% auto;
-  animation: el-shine 7s linear infinite;
-}
-@keyframes el-shine { to { background-position: 250% center; } }
 
+/* Project cards keep their gallery/gallery-card treatment: hover lift, spotlight
+   and cover zoom. Everything else in the app stays flat and minimal. */
 [data-elevate="project"] {
   position: relative;
   isolation: isolate;
@@ -195,7 +173,7 @@ body {
   filter: saturate(1.08);
 }
 [data-elevate="bar"] {
-  background: linear-gradient(var(--el-graph), var(--el-graph-low));
+  background: var(--el-graph);
   border-radius: 2px 2px 0 0;
 }
 [data-elevate="nav-item"]:hover, [data-elevate="filter-item"]:hover {

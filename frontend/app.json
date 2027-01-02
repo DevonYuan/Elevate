@@ -20,7 +20,7 @@
     },
     "web": {
       "bundler": "metro",
-      "favicon": "./assets/favicon.png"
+      "favicon": "./assets/Elevate-Icon.png"
     },
     "plugins": [
       [

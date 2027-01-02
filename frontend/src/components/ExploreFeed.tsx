@@ -12,7 +12,6 @@ import {
 import { getProjectOfTheMonth, searchProjects, type ProjectFeedSort } from '../api'
 import { activityLabels, githubStatsLabels } from '../activity'
 import Button from './Button'
-import HeroCanvas from './HeroCanvas'
 import { fontMono, useTheme } from '../theme'
 import { webAttr } from '../web'
 import type { Project, ProjectOfTheMonth, Tag } from '../types'
@@ -520,66 +519,41 @@ function ExploreFeed({
         </View>
       </View>
 
-      <View
-        {...webAttr('hero')}
-        style={[styles.hero, compact && styles.heroCompact]}
-        testID="project-of-the-month"
-      >
-        <HeroCanvas />
-        <View
-          {...webAttr('hero-fade')}
-          style={[StyleSheet.absoluteFill, styles.heroFade]}
-          pointerEvents="none"
-        />
-        <View style={[styles.heroCopy, compact && styles.heroCopyCompact]}>
-          <Text style={styles.featureLabel}>
-            PROJECT OF THE MONTH{featured ? ` · ${featuredMonth.toUpperCase()}` : ''}
-          </Text>
-          <Text
-            style={[styles.heroTitle, compact && styles.heroTitleCompact]}
-            accessibilityRole="header"
+      <View style={[styles.hero, compact && styles.heroCompact]} testID="project-of-the-month">
+        <Text style={styles.featureLabel}>
+          PROJECT OF THE MONTH{featured ? ` · ${featuredMonth.toUpperCase()}` : ''}
+        </Text>
+        {featuredProject ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`View ${featuredProject.title} project`}
+            onPress={() => onOpenProject(featuredProject)}
+            style={({ pressed }) => [styles.featureRow, pressed && styles.featureRowPressed]}
           >
-            Build together.{'\n'}
-            <Text {...webAttr('hero-shine')} style={styles.heroTitleShine}>
-              Go further.
-            </Text>
-          </Text>
-          {featuredProject ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`View ${featuredProject.title} project`}
-              onPress={() => onOpenProject(featuredProject)}
-              style={({ pressed }) => [styles.featureRow, pressed && styles.featureRowPressed]}
-            >
-              <View style={styles.featureText}>
-                <Text
-                  testID="project-of-the-month-title"
-                  style={styles.featureTitle}
-                  numberOfLines={1}
-                >
-                  {featuredProject.title}
-                </Text>
-                <Text
-                  testID="project-of-the-month-stars"
-                  style={styles.featureSmall}
-                  numberOfLines={1}
-                >
-                  {featuredStars} {featuredStars === 1 ? 'star' : 'stars'} in {featuredMonth} ·{' '}
-                  {featuredProject.description}
-                </Text>
-              </View>
-              <Text {...webAttr('link')} style={styles.featureView}>
-                View project
+            <View style={styles.featureText}>
+              <Text
+                testID="project-of-the-month-title"
+                style={[styles.heroTitle, compact && styles.heroTitleCompact]}
+                numberOfLines={1}
+              >
+                {featuredProject.title}
               </Text>
-            </Pressable>
-          ) : (
-            <Text testID="project-of-the-month-empty" style={styles.featureSmall}>
-              {featured === undefined
-                ? 'Loading the most supported project…'
-                : `No GitHub stars were recorded in ${featuredMonth} yet.`}
+              <Text testID="project-of-the-month-stars" style={styles.featureSmall} numberOfLines={2}>
+                {featuredStars} {featuredStars === 1 ? 'star' : 'stars'} in {featuredMonth} ·{' '}
+                {featuredProject.description}
+              </Text>
+            </View>
+            <Text {...webAttr('link')} style={styles.featureView}>
+              View project
             </Text>
-          )}
-        </View>
+          </Pressable>
+        ) : (
+          <Text testID="project-of-the-month-empty" style={styles.featureSmall}>
+            {featured === undefined
+              ? 'Loading the most supported project…'
+              : `No GitHub stars were recorded in ${featuredMonth} yet.`}
+          </Text>
+        )}
       </View>
 
       <View style={styles.tools}>
@@ -770,27 +744,16 @@ function createStyles(colors: ReturnType<typeof useTheme>['colors']) {
       flexShrink: 0,
     },
     hero: {
-      height: 195,
-      position: 'relative',
-      overflow: 'hidden',
       borderWidth: 1,
-      borderColor: colors.lineStrong,
-      borderRadius: 9,
-      backgroundColor: colors.hero,
+      borderColor: colors.line,
+      borderRadius: 8,
+      backgroundColor: colors.surface,
+      paddingVertical: 18,
+      paddingHorizontal: 20,
+      gap: 10,
     },
     heroCompact: {
-      height: 175,
-    },
-    heroFade: {
-      zIndex: -1,
-    },
-    heroCopy: {
-      paddingVertical: 21,
-      paddingHorizontal: 22,
-      position: 'relative',
-    },
-    heroCopyCompact: {
-      paddingVertical: 17,
+      paddingVertical: 15,
       paddingHorizontal: 15,
     },
     featureLabel: {
@@ -800,21 +763,15 @@ function createStyles(colors: ReturnType<typeof useTheme>['colors']) {
       color: colors.muted,
     },
     heroTitle: {
-      marginTop: 9,
-      marginBottom: 16,
-      fontSize: 30,
-      lineHeight: 33,
+      fontSize: 25,
+      lineHeight: 29,
       fontWeight: '600',
-      letterSpacing: -1.1,
+      letterSpacing: -1,
       color: colors.fg,
     },
     heroTitleCompact: {
-      fontSize: 25,
-      lineHeight: 28,
-    },
-    heroTitleShine: {
-      color: colors.fg,
-      fontWeight: '600',
+      fontSize: 21,
+      lineHeight: 25,
     },
     featureRow: {
       flexDirection: 'row',
@@ -829,14 +786,11 @@ function createStyles(colors: ReturnType<typeof useTheme>['colors']) {
     featureText: {
       flexShrink: 1,
       minWidth: 0,
-    },
-    featureTitle: {
-      fontSize: 15,
-      fontWeight: '600',
-      color: colors.fg,
+      gap: 3,
     },
     featureSmall: {
       fontSize: 11.5,
+      lineHeight: 17,
       color: colors.muted,
     },
     featureView: {
