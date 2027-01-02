@@ -2,6 +2,8 @@
 
 The frontend is a React Native application built with [Expo](https://expo.dev) and TypeScript. It currently runs as a web app through Expo Web (`react-native-web`) at http://localhost:8081. The same components are written with React Native primitives (`View`, `Text`, `Pressable`, `TextInput`, `StyleSheet`) so iOS and Android builds can be added later with minimal code changes.
 
+The interface is a minimal monochrome shell modeled on `docs/ui-mockups/Elevate-Gallery-Concepts.html` (dark/light/system themes, flat surfaces). Project cards keep the React Bits-style treatment — hover lift, spotlight glow and cover zoom — while the rest of the layout stays flat, with no animated hero canvas or gradient effects.
+
 ## Prerequisites
 
 - **Node.js 20+ and npm** — required to install dependencies and run the app.
@@ -23,7 +25,7 @@ The direct dependencies declared in `package.json` are:
 | Package | Purpose |
 | --- | --- |
 | `expo` | Expo SDK (Metro bundler, CLI, runtime) |
-| `expo-blur` | Blurred backdrop for the project detail modal |
+| `expo-blur` | Unused — left over from the earlier blurred detail-modal backdrop |
 | `expo-image-picker` | Selecting up to 3 project images on web and native |
 | `expo-status-bar` | Status bar control that works across platforms |
 | `react` / `react-dom` | React renderer and web renderer |
@@ -87,15 +89,16 @@ helpers depend on them:
 | Area | Hook |
 | --- | --- |
 | Project form inputs (`ProjectForm`) | `accessibilityLabel` values `"Project title"`, `"Project description"`, `"GitHub repository URL"` |
+| Shell navigation (`App`) | sidebar buttons `Discover`, `My projects`, `Insights`; top-bar `Sign in with GitHub` / `Sign out`; `Post project` opens the form dialog |
 | Discover feed search (top bar) | `accessibilityLabel="Search projects"` |
 | Project of the month hero (`ExploreFeed`) | `testID="project-of-the-month"`, `project-of-the-month-title`, `project-of-the-month-stars`, `project-of-the-month-empty`; clickable row with accessible name `View <title> project` |
 | Gallery controls (`ExploreFeed`) | `Previous` / `Next project` buttons, `Project gallery layout` selector |
-| Categories (`CategoryPickerModal` / sidebar) | `Search categories` input, `Add categories` button, `All projects` filter |
+| Categories (`CategoryPickerModal` / sidebar) | `Search categories` input, `Add categories` button, `All projects` filter; anonymous visitors see the `Follow categories` sign-in gate instead of the search UI, and followed categories come from `GET /api/me/categories` |
 | Detail panel (`DetailPanel`) | `testID="detail-panel-title"` |
 | Tag picker (`TagPicker`) | input `accessibilityLabel={placeholder}` |
 | Analytics summary tiles (`AnalyticsPanel`) | `testID="analytics-total-visits"`, `...-githubClicks`, `...-stars`, `...-forks`, `...-watchers` |
 | Analytics project rows (`AnalyticsPanel`) | `testID="analytics-project-<projectId>"`, `...-activity`, `...-github` |
-| Project cards (`ProjectCard`) | `testID="project-<projectId>-activity"` (visits/GitHub clicks summary) and `testID="project-<projectId>-github-stats"` (stars/forks/watchers summary) |
+| Project cards (`ProjectCard`, `ExploreFeed`) | `testID="project-<projectId>-activity"` (visits/GitHub clicks summary) and `testID="project-<projectId>-github-stats"` (stars/forks/watchers summary); visible on My projects cards and visually hidden on Discover cards |
 | Project detail modal (`ProjectDetailModal`) | `testID="project-detail-modal"`, `detail-activity-summary`, `detail-github-summary`, `refresh-github-stats`, and `star-toggle` / `watch-toggle` on the support buttons |
 | Shared `Button` | optional `testID` prop, forwarded to `Pressable` |
 
@@ -109,14 +112,14 @@ failure artifacts.
 ## Project structure
 
 - `index.ts` — registers the root component with Expo.
-- `src/App.tsx` — landing page and signed-in dashboard.
-- `src/api.ts` — API client, backend base URL, GitHub sign-in URL, activity tracking (`recordProjectActivity`), project detail refresh (`getProject`), GitHub stats refresh (`refreshProjectGitHubStats`), support status/actions (`getProjectSupportStatus`, `setProjectStarred`, `setProjectWatching`) and personal analytics (`getMyAnalytics`). This is the single place to adjust when moving to a different host or native auth.
+- `src/App.tsx` — app shell: wraps the UI in `ThemeProvider`, renders the top bar (wordmark, workspace breadcrumb, search with ⌘K, Light/Dark/System theme control, sign-in/sign-out account controls), the sidebar (`Discover`, `My projects`, `Insights`, plus `All projects`, followed categories and `+ Add categories`), the three pages, the project detail modal, the post/edit project dialog and the category picker dialog. Signed-in members and anonymous visitors both land on Discover; account-only areas show sign-in gates.
+- `src/api.ts` — API client, backend base URL, GitHub sign-in URL, project feed (`searchProjects` with `sort` = `recent` | `updated` | `trending`), project of the month (`getProjectOfTheMonth`), weekly stats (`getWeeklyStats`), tag/category search (`searchTags`, `getFollowedCategories`, `setFollowedCategories`), project CRUD and image upload/delete, activity tracking (`recordProjectActivity`), project detail refresh (`getProject`), GitHub stats refresh (`refreshProjectGitHubStats`), support status/actions (`getProjectSupportStatus`, `setProjectStarred`, `setProjectWatching`) and personal analytics (`getMyAnalytics`). This is the single place to adjust when moving to a different host or native auth.
 - `src/activity.ts` — formatting for measured on-platform activity (visits and GitHub clicks) and external GitHub stats (stars, forks and watchers).
-- `src/theme.tsx` — dark/light/system palettes (matching `docs/ui-mockups/Elevate-Gallery-Concepts.html`), `ThemeProvider`, `useTheme`, and the injected web stylesheet (CSS variables, hover/spotlight effects, animations).
+- `src/theme.tsx` — minimal dark/light/system palettes (matching `docs/ui-mockups/Elevate-Gallery-Concepts.html`), `ThemeProvider`, `useTheme`, and the injected web stylesheet (CSS variables, flat surfaces, card hover/spotlight/cover-zoom effects, heading word spacing). There are no canvas or gradient animations.
 - `src/web.ts` — web-only `data-elevate` attribute helper.
-- `src/components/` — `AnalyticsPanel`, `Button`, `CategoryPickerModal`, `DetailPanel`, `Dialog`, `ExploreFeed`, `MyProjectsPage`, `ProjectCard`, `ProjectDetailModal`, `ProjectForm`, `TagPicker` (all React Native components). The app shell has **Discover**, **My projects** and **Insights** navigation, a searchable **+ Add categories** sidebar (followed categories persisted per account through `GET`/`PUT /api/me/categories`; anonymous visitors are asked to sign in instead), a plain **Project of the month** panel for the previous UTC month (label, featured project, stars gained, `View project` link — no canvas or gradient effects), and **Explore/Trending/Recent** tabs where Trending orders projects by GitHub stars gained in the current month. `ExploreFeed` includes the switchable gallery layouts (Card Swap, 3D Cover Flow, Fan Deck, Filmstrip, grid), and `DetailPanel` shows the selected project with real GitHub metrics plus this week's new-project activity from `GET /api/projects/stats/weekly`. Clicking a card opens `ProjectDetailModal`, a large detail view over a blurred, dimmed backdrop. `ProjectForm` supports selecting up to 3 images via `expo-image-picker` or by dragging and dropping images on web (`ImageDropZone.web.tsx`; `ImageDropZone.tsx` is the native fallback). On web, drops are accepted anywhere on the page while the form is open, a full-page overlay confirms the drop target, and images dragged from another browser tab or web page are supported when the source permits fetching. Image validation errors are shown directly under the drop zone. Project cards and the detail modal display measured visits and GitHub clicks (“Measured on Elevate”); opening a project's detail modal records a visit and clicking a GitHub repository link records a click (deduplicated by the backend). They also show cached external GitHub stats (“N stars · M forks · K watchers · External (GitHub)”), and signed-in members get a **Refresh** action in the modal to force a GitHub stats refresh plus `★ Star on GitHub` / `★ Starred — click to unstar` and `Watch on GitHub` / `Watching — click to unwatch` buttons. The buttons reflect the member's current star/watch state on GitHub and apply changes directly on GitHub; GitHub's own star and watcher counts are shown on cards and in the modal. On-platform visits and GitHub clicks remain separate measured activity.
+- `src/components/` — `AnalyticsPanel`, `Button`, `CategoryPickerModal`, `DetailPanel`, `Dialog`, `ExploreFeed`, `MyProjectsPage`, `ProjectCard`, `ProjectDetailModal`, `ProjectForm`, `TagPicker` (all React Native components). The app shell has **Discover**, **My projects** and **Insights** navigation, a searchable **+ Add categories** sidebar (followed categories persisted per account through `GET`/`PUT /api/me/categories`; anonymous visitors are asked to sign in instead), a plain **Project of the month** panel for the previous UTC month (label, featured project, stars gained, `View project` link — no canvas or gradient effects), and **Explore/Trending/Recent** tabs where Trending orders projects by GitHub stars gained in the current month. `ExploreFeed` includes the switchable gallery layouts (Card Swap, 3D Cover Flow, Fan Deck, Filmstrip, grid), and `DetailPanel` shows the selected project with real GitHub metrics plus this week's new-project activity from `GET /api/projects/stats/weekly`. Clicking a card opens `ProjectDetailModal` over a dimmed backdrop. `ProjectForm` supports selecting up to 3 images via `expo-image-picker` or by dragging and dropping images on web (`ImageDropZone.web.tsx`; `ImageDropZone.tsx` is the native fallback). On web, drops are accepted anywhere on the page while the form is open, a full-page overlay confirms the drop target, and images dragged from another browser tab or web page are supported when the source permits fetching. Image validation errors are shown directly under the drop zone. Project cards and the detail modal display measured visits and GitHub clicks (“Measured on Elevate”); opening a project's detail modal records a visit and clicking a GitHub repository link records a click (deduplicated by the backend). They also show cached external GitHub stats (“N stars · M forks · K watchers · External (GitHub)”), and signed-in members get a **Refresh** action in the modal to force a GitHub stats refresh plus `★ Star on GitHub` / `★ Starred — click to unstar` and `Watch on GitHub` / `Watching — click to unwatch` buttons. The buttons reflect the member's current star/watch state on GitHub and apply changes directly on GitHub; GitHub's own star and watcher counts are shown on cards and in the modal. On-platform visits and GitHub clicks remain separate measured activity.
 - `src/types.ts` — shared API types.
-- `app.json` — Expo app configuration (name, icons, web settings).
+- `app.json` — Expo app configuration (name, native icon/adaptive icon, web favicon `./assets/Elevate-Icon.png`).
 - `env.d.ts` — typing for `EXPO_PUBLIC_*` environment variables.
 
 ## Mobile notes

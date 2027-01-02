@@ -13,7 +13,7 @@ contexts for each student account.
 | Dedicated test database with seeded users and projects | `src/stack/stack.ts`, `src/db/database.ts`, `src/data/seed.ts`, `compose.yaml` |
 | Mocked GitHub OAuth and GitHub REST/GraphQL APIs | `src/fake-github/server.mjs`, `backend/src/main/resources/application-e2e.yml` |
 | Project creation, discovery, sharing, supporting, removing support, analytics sync | `project-creation.spec.ts`, `discovery-sharing.spec.ts`, `support-actions.spec.ts`, `analytics-sync.spec.ts` |
-| Automatic project-of-the-month discovery (most stars gained this month) | `project-of-the-month.spec.ts` |
+| Previous-month Project of the month, current-month Trending ordering, and weekly stats | `project-of-the-month.spec.ts` |
 | Concurrent interactions, duplicate actions, authorization failures | `concurrency.spec.ts`, `support-actions.spec.ts`, `authorization.spec.ts` |
 | Frontend statistics verified against backend API and database rows | `analytics-sync.spec.ts`, `project-creation.spec.ts`, `discovery-sharing.spec.ts` |
 | Screenshots, traces, videos and error logs on failure | `playwright.config.ts`, `src/fixtures/test.ts`, `src/support/diagnostics.ts` |
@@ -23,19 +23,19 @@ contexts for each student account.
 
 ## Test inventory
 
-`npm test` runs 21 Playwright tests across 8 spec files (sequentially, see
+`npm test` runs 22 Playwright tests across 8 spec files (sequentially, see
 [Notes and limitations](#notes-and-limitations)):
 
 | Spec | Tests | What it verifies |
 | --- | --- | --- |
 | `src/tests/multi-user-sessions.spec.ts` | 3 | Separate browser contexts keep independent sessions; anonymous visitors can browse public data but get 401 on protected APIs; signing in as another user in the same context replaces the identity. |
 | `src/tests/project-creation.spec.ts` | 2 | A free user creates a project through the UI with tags, and card/API/DB stats agree; mocked GitHub validation rejects a missing repository and accepts a corrected URL. |
-| `src/tests/discovery-sharing.spec.ts` | 2 | Anonymous search, owner search, tag intersection filtering and detail statistics/visit; a newly shared project appears in another member's feed/profile and records a visit; owner self-visits are ignored. |
+| `src/tests/discovery-sharing.spec.ts` | 3 | Anonymous search, owner search, category filtering and detail statistics/visit; categories can only be followed by signed-in members and persist in `user_followed_categories` per account (including rejection of non-library categories); a newly shared project appears in another member's feed/profile and records a visit; owner self-visits are ignored. |
 | `src/tests/support-actions.spec.ts` | 2 | A member stars/watches, refreshes GitHub stats, removes support, and events/cache/DB agree; duplicate concurrent star/watch/unwatch requests are idempotent. |
 | `src/tests/analytics-sync.spec.ts` | 2 | Frontend analytics/card stats match the backend API and SQL rows across users; refresh resynchronizes stats after external changes; duplicate visits/clicks across page loads collapse to one row per user/type. |
 | `src/tests/concurrency.spec.ts` | 3 | Two members starring simultaneously produce both stars with no lost updates; concurrent duplicate activity requests collapse to one row per user/type; concurrent project creation by different users stays isolated. |
 | `src/tests/authorization.spec.ts` | 5 | Unauthenticated 401s and anonymous UI restrictions; non-owner update/delete/image 403s and 404s; free vs premium project limits; mocked GitHub 401/403 and expired-token failures; per-member analytics isolation. |
-| `src/tests/project-of-the-month.spec.ts` | 2 | Monthly star gains are tracked from refresh observations; the project with the most stars gained this month wins over the highest total; signed-in and anonymous visitors see the hero row and can open the project; the leader updates as more stars arrive and star decreases reduce net gains; API, UI and `github_repository_monthly_stars` rows agree. |
+| `src/tests/project-of-the-month.spec.ts` | 2 | The featured project is the one with the most GitHub stars gained in the previous UTC month (current-month gains are ignored), and the hero opens its detail modal; the Trending tab orders projects by GitHub stars gained in the current month with `+N this month` chips, while API order and `starsThisMonth` agree. |
 
 ## How it works
 
@@ -122,7 +122,7 @@ contexts for each student account.
 cd e2e
 npm install
 npx playwright install chromium   # one-time browser download (if not already cached)
-npm test                 # headless, full suite (21 tests)
+npm test                 # headless, full suite (22 tests)
 npm run test:smoke       # session isolation spec only
 npm run test:headed      # watch the browser
 npm run test:ui          # Playwright UI mode
@@ -204,17 +204,22 @@ star/watcher counts idempotently, mimicking GitHub.
   and session), records console/page/network diagnostics, intercepts external
   traffic, and optionally signs in via the fake OAuth flow.
 - `app.api(session)` returns `SessionApi` helpers that call the backend using the
-  context's session cookies (analytics, project, support status, star/watch,
-  activity, …).
+  context's session cookies (analytics, project, followed categories, support
+  status, star/watch, activity, …).
 - `database` worker fixture exposes SQL queries (`getProjectByTitle`,
-  `getActivityRows`, `getGitHubCache`, `resetAndSeed`, …).
+  `getActivityRows`, `getGitHubCache`, `getFollowedCategories`, `resetAndSeed`, …).
 - `fakeGithub` test fixture wraps the control API.
 - `app.open` also gives access to the raw browser `context.request`, which is
   useful for asserting 401/403/404 responses.
 - `src/support/session.ts` contains UI helpers (`openSession`, `signIn`,
   `signOut`, `openExploreTab`, `openYourProjectsTab`, `openAnalyticsTab`,
-  `searchFeed`, `filterFeedByTag`, `openProjectDetail`, `closeProjectDetail`,
-  `openCreateProjectForm`, `fillProjectForm`, `submitProjectForm`, `readNumber`).
+  `searchFeed`, `clearFeedFilters`, `filterFeedByTag` (signed-in only),
+  `expectFeedCount`, `expectCategoriesRequireSignIn`, `openProjectDetail`,
+  `closeProjectDetail`, `openCreateProjectForm`, `fillProjectForm`,
+  `submitProjectForm`, `readNumber`). `openExploreTab` navigates to `Discover`,
+  `openYourProjectsTab` to `My projects` and `openAnalyticsTab` to `Insights`;
+  `openProjectDetail` uses the gallery controls to bring a project to the front
+  before opening its modal.
 - `src/support/stats.ts` contains statistic assertion helpers
   (`expectCardActivity`, `expectCardGitHubStats`, `expectDetailGitHubStats`,
   plus read variants). They read the card/modal summary elements and parse
@@ -229,8 +234,10 @@ list):
 
 - Form inputs: `"Project title"`, `"Project description"`,
   `"GitHub repository URL"`.
-- Discover feed: `"Search projects"` top-bar input, `Explore`/`Trending`/`Recent` tabs, and the category picker (`Add categories`, `Search categories`, `All projects`). Following categories requires a signed-in session — for anonymous visitors the picker only shows the `Follow categories` sign-in gate, and followed categories are read back from the `user_followed_categories` table.
-- Cards: `project-<id>-activity`, `project-<id>-github-stats`.
+- Shell navigation: sidebar buttons `Discover`, `My projects`, `Insights`;
+  top-bar `Sign in with GitHub` / `Sign out`; `Post project` opens the form dialog.
+- Discover feed: `"Search projects"` top-bar input, `Explore`/`Trending`/`Recent` tabs, gallery `Previous` / `Next project` controls, and the category picker (`Add categories`, `Search categories`, `All projects`). Following categories requires a signed-in session — for anonymous visitors the picker only shows the `Follow categories` sign-in gate, and followed categories are read back from the `user_followed_categories` table.
+- Cards: `project-<id>-activity`, `project-<id>-github-stats` (visible on My projects cards, visually hidden on Discover cards).
 - Analytics: `analytics-total-*`, `analytics-project-<id>-*`.
 - Detail modal: `project-detail-modal`, `detail-activity-summary`,
   `detail-github-summary`, `refresh-github-stats`, `star-toggle`,
@@ -272,7 +279,8 @@ Per-service logs: `artifacts/backend.log`, `artifacts/fake-github.log`,
   shared. Multi-user concurrency is exercised inside tests with multiple
   browser contexts.
 - **Frontend stat markup:** the frontend renders activity and GitHub stats as
-  summary lines on cards and in the detail modal. `src/support/stats.ts` parses
+  summary lines on My projects cards and in the detail modal; Discover cards
+  carry the same test hooks (visually hidden). `src/support/stats.ts` parses
   those summaries and is the single place to update if the display format
   changes.
 - **Error-message assertions:** specs expect backend error reasons to reach the
@@ -293,9 +301,10 @@ Per-service logs: `artifacts/backend.log`, `artifacts/fake-github.log`,
 
 ## Related test suites
 
-- **Backend JUnit/Testcontainers tests:** `cd backend && ./mvnw test` — 100 tests,
-  including `E2eTestSupportGuardTests` (13 tests) for the E2E safety interlock
-  and `ProjectOfTheMonthTests` (6 tests) for the monthly stars leaderboard. See
-  [`backend/README.md#testing`](../backend/README.md#testing).
+- **Backend JUnit/Testcontainers tests:** `cd backend && ./mvnw test` — 103 tests,
+  including `E2eTestSupportGuardTests` (13 tests) for the E2E safety interlock,
+  `ProjectOfTheMonthTests` (6 tests) for the monthly stars leaderboard and
+  `FollowedCategoryServiceTests` (3 tests) for account-only followed categories.
+  See [`backend/README.md#testing`](../backend/README.md#testing).
 - **Frontend static checks:** `cd frontend && npm run typecheck && npm run lint
   && npm run build`. See [`frontend/README.md#testing`](../frontend/README.md#testing).

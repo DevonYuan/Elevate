@@ -5,7 +5,7 @@ Spring Boot (Java 21, Maven) modular monolith.
 ## Modules
 
 - `auth` – GitHub OAuth sign-in and sessions
-- `user` – accounts, profiles, contribution stats, premium status
+- `user` – accounts, profiles, contribution stats, premium status, followed categories
 - `project` – project submission, tags, search, feed
 - `community` – on-platform activity tracking
 - `integration` – GitHub integrations
@@ -57,9 +57,26 @@ To refresh cached star/watcher counts from GitHub webhooks, create and install a
 - `DELETE /api/projects/{id}/github/watch` – stop watching the project's GitHub repo (authenticated; `{"watching": false}`; rate-limited per member)
 - `POST /api/webhooks/github` – GitHub App webhook for `star` and `watch` events (public; requires valid `X-Hub-Signature-256` with `GITHUB_WEBHOOK_SECRET`); evicts cached repository stats so GitHub star/watcher counts refresh
 - `GET /api/me/analytics?days=14` – personal analytics for the signed-in member (authenticated; `days` 1–90, default 14)
-- `GET /api/me/categories` / `PUT /api/me/categories` – list or replace the categories (predefined tags) the signed-in member follows in the sidebar (authenticated; body `{"tags":["react"]}`, max 20)
+- `GET /api/me/categories` / `PUT /api/me/categories` – list or replace the categories (predefined tags) the signed-in member follows in the sidebar (authenticated; body `{"tags":["react"]}`; max 20; unknown names return `400`; replaces the whole list)
 - `GET /api/users/{githubLogin}` – public profile with projects (public)
 - `GET /api/tags?q=&facet=&limit=` – search predefined tags (public; `limit` max 50)
+
+## Feed sorting, trending and weekly stats
+
+`GET /api/projects` supports `sort=recent` (default, newest first),
+`sort=updated` (most recently updated first) and `sort=trending` (highest
+GitHub stars gained in the **current** UTC month first, ties broken by newest
+project). Every project response includes `starsThisMonth`, the current-month
+star gain observed for its repository in `github_repository_monthly_stars`.
+Only projects whose repository gained at least one star in the current month
+are eligible to lead Trending; projects with no gains remain in the feed after
+them.
+
+`GET /api/projects/stats/weekly` (public) returns the current UTC calendar
+week's shared-project count and a per-day breakdown for Monday to Sunday:
+`{ "weekStart": "YYYY-MM-DD", "newProjects": <int>, "days": [{ "date":
+"YYYY-MM-DD", "label": "MON", "count": <int> }, ...] }` (7 days, including
+zero-count days).
 
 ## Project of the month
 
@@ -88,8 +105,28 @@ drive the **Trending** tab on the Discover page.
   `stars_received > 0`, and returns the normal `ProjectResponse` for the winner
   (activity, cached GitHub stats, tags, images, owner).
 - Tests in `project/ProjectOfTheMonthTests` cover the empty/baseline state,
-  monthly-gain winner vs. highest total, updates and star decreases, deletion
-  fallback, and cross-month attribution.
+  previous-month selection (current-month gains are ignored), monthly-gain
+  winner vs. highest total, updates and star decreases, deletion fallback, and
+  cross-month attribution.
+
+## Followed categories
+
+Members follow categories (predefined tags) to control which filters appear in
+the sidebar; the sidebar always shows **All projects**.
+
+- **Storage:** `user_followed_categories` (migration `V16`) has a composite
+  primary key `(user_id, tag_name)`, a `position` column for follow order,
+  `created_at`, a foreign key to `users` with `ON DELETE CASCADE`, and row-level
+  security with `anon`/`authenticated` table grants revoked (backend-only access).
+- **API:** `GET /api/me/categories` (authenticated) returns the member's followed
+  categories in follow order as `TagResponse` objects. `PUT /api/me/categories`
+  (authenticated, body `{"tags":["react","docker"]}`) replaces the whole list:
+  names are trimmed, lower-cased and de-duplicated, must exist in the predefined
+  tag library (otherwise `400 Bad Request`), and at most 20 categories may be
+  followed. Anonymous callers receive `401`.
+- **Tests:** `user/FollowedCategoryServiceTests` cover ordering/replacement,
+  per-member isolation, unknown-category rejection leaving the existing list
+  intact, and the 20-category limit.
 
 ## Activity tracking
 
@@ -150,7 +187,7 @@ Backend tests live in `src/test/java` and use JUnit 5, Spring Boot Test, AssertJ
 and MockMvc.
 
 ```sh
-./mvnw test                                              # full suite (100 tests; requires Docker for Testcontainers)
+./mvnw test                                              # full suite (103 tests; requires Docker for Testcontainers)
 ./mvnw -Dtest=E2eTestSupportGuardTests test              # guard unit tests only (no Docker needed)
 ./mvnw -Dtest=ProjectSecurityTests test                  # single test class
 ./mvnw -Dtest=ProjectSecurityTests#onlyOwnerCanModifyProject test  # single test method
@@ -163,11 +200,12 @@ and MockMvc.
   `test` profile overrides GitHub OAuth credentials in
   `src/test/resources/application-test.yml`. No real GitHub or Supabase calls
   are made.
-- **Coverage areas:** `user/*`, `project/*` (creation, tags, moderation, images,
-  ownership/security, project-of-the-month monthly star tracking), `community/*` (activity
-  deduplication, rate limiting, analytics), `integration/*` (GitHub REST/GraphQL
-  client, stats caching/ETags, star/watch endpoints, webhook HMAC verification),
-  `config/RateLimiterTests` and `config/E2eTestSupportGuardTests`.
+- **Coverage areas:** `user/*` (profiles and followed categories), `project/*`
+  (creation, tags, moderation, images, ownership/security, feed sorting/trending,
+  weekly stats, project-of-the-month monthly star tracking), `community/*`
+  (activity deduplication, rate limiting, analytics), `integration/*` (GitHub
+  REST/GraphQL client, stats caching/ETags, star/watch endpoints, webhook HMAC
+  verification), `config/RateLimiterTests` and `config/E2eTestSupportGuardTests`.
 - **E2E safety guard tests:** `config/E2eTestSupportGuardTests` contains 13 unit
   tests verifying that `E2eTestSupportGuard` refuses unsafe configuration
   (production profile active, remote database host, database not named as a

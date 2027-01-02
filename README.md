@@ -26,7 +26,7 @@ Browing and exploring the app should be completely free. Supporting people's app
 
 # Tech Stack
 
-- Frontend: React Native with Expo (currently running as an Expo Web app; iOS and Android builds can reuse the same codebase later), with React Bits for UI components and animations.
+- Frontend: React Native with Expo (currently running as an Expo Web app; iOS and Android builds can reuse the same codebase later), with a minimal monochrome shell modeled on `docs/ui-mockups/Elevate-Gallery-Concepts.html` and React Bits-style card effects (hover lift, spotlight glow, cover zoom).
 - Backend: Java with Spring Boot.
 - Database: PostgreSQL.
 - API: REST with JSON.
@@ -114,11 +114,11 @@ Responses have the shape below; each project also includes `starsThisMonth` (Git
 
 `GET /api/projects/stats/weekly` (public) returns the number of projects shared in the current UTC week (Monday to Sunday) plus a per-day breakdown.
 
-On the frontend, the Discover page (`frontend/src/components/ExploreFeed.tsx`) matches `docs/ui-mockups/Elevate-Gallery-Concepts.html`: top bar search, a sidebar with workspace navigation and followed categories, a **Project of the month** hero, Explore/Trending/Recent tabs, a switchable project gallery (Card Swap, 3D Cover Flow, Fan Deck, Filmstrip and grid layouts) and a right-hand **Project view** panel with real project metrics and this week's new-project activity. Clicking a project opens a detail modal (`ProjectDetailModal.tsx`); it closes via the close button, clicking outside the panel, or Escape on web. **Trending** lists projects ordered by GitHub stars gained in the current month.
+On the frontend, the Discover page (`frontend/src/components/ExploreFeed.tsx`) follows the minimal monochrome shell of `docs/ui-mockups/Elevate-Gallery-Concepts.html`: top-bar search (⌘K), a sidebar with workspace navigation and followed categories, a plain **Project of the month** panel, Explore/Trending/Recent tabs, a switchable project gallery (Card Swap, 3D Cover Flow, Fan Deck, Filmstrip and grid layouts; the Card Swap stack is always centered in the gallery) and a right-hand **Project view** panel with real project metrics and this week's new-project activity from `GET /api/projects/stats/weekly`. Clicking a project opens a detail modal (`ProjectDetailModal.tsx`); it closes via the close button, clicking outside the panel, or Escape on web. **Trending** lists projects ordered by GitHub stars gained in the current month. Only the cards carry the React Bits-style treatment; the rest of the interface is intentionally flat, with no animated hero canvas or gradient effects.
 
 ### Followed categories
 
-The sidebar always shows **All projects**. Members can follow specific categories (predefined tags) by searching the category library from **+ Add categories**; followed categories are stored per account in the `user_followed_categories` table via `GET`/`PUT /api/me/categories`. Anonymous visitors cannot follow categories — the picker asks them to sign in with GitHub, because the list belongs to an account.
+The sidebar always shows **All projects**. Members can follow specific categories (predefined tags) by searching the category library from **+ Add categories**; followed categories are stored per account in the `user_followed_categories` table (migration `V16`) via `GET`/`PUT /api/me/categories`. `PUT` replaces the list with library-only names, rejects unknown categories with `400`, and allows at most 20. Anonymous visitors cannot follow categories — the picker asks them to sign in with GitHub, because the list belongs to an account.
 
 ## Project of the Month
 
@@ -145,9 +145,11 @@ not the month in progress.
   `null` when no project gained stars during it. Any visitor can call it;
   no authentication or admin configuration is required. Current-month star
   gains drive the **Trending** feed tab instead (`GET /api/projects?sort=trending`).
-- **Frontend:** `ExploreFeed` renders the **Project of the month** hero
-  (label, "Build together. Go further.", featured project, "N stars in <Month
-  YYYY>" and **View project**); activating it opens `ProjectDetailModal`.
+- **Frontend:** `ExploreFeed` renders a plain **Project of the month** panel
+  with the label (`PROJECT OF THE MONTH · <Month YYYY>`), the featured project,
+  "N stars in <Month YYYY> · <description>" and a **View project** link;
+  activating it opens `ProjectDetailModal`. There is no animated canvas or
+  gradient headline — the hero is intentionally minimal.
 
 ## Project Images
 
@@ -164,7 +166,7 @@ The bucket must be public for reads and configured with the same file size/MIME 
 - `POST /api/projects/{id}/images` — multipart upload with form field `image`
 - `DELETE /api/projects/{id}/images/{imageId}` — remove an image
 
-Deleting an image or project removes the corresponding storage objects. The frontend uses `expo-image-picker` (the **Add images** button in the project form), supports dragging and dropping images on web, and displays the images in project cards. While the project form is open, files can be dropped anywhere on the page (a full-page overlay confirms the drop target), and images dragged directly from another browser tab or web page are fetched and added too when the source allows it. Validation messages for rejected drops appear directly under the drop zone.
+Deleting an image or project removes the corresponding storage objects. The frontend uses `expo-image-picker` (the **Add images** button in the project form), supports dragging and dropping images on web, uses the first image as the project card cover, and shows all images in the detail modal. While the project form is open, files can be dropped anywhere on the page (a full-page overlay confirms the drop target), and images dragged directly from another browser tab or web page are fetched and added too when the source allows it. Validation messages for rejected drops appear directly under the drop zone.
 
 ## On-Platform Activity Tracking
 
@@ -173,7 +175,7 @@ The app measures two kinds of on-platform activity and keeps them separate from 
 - **Visits** — recorded when a project's detail modal is opened.
 - **GitHub clicks** — recorded when a visitor clicks the **GitHub repository** link for a project.
 
-These counts are shown on project cards and in the project detail modal, labelled **“Measured on Elevate”**.
+These counts are shown on the cards in **My projects** and in the project detail modal, labelled **“Measured on Elevate”** (Discover cards include the same summary values as visually hidden test hooks).
 
 Duplicate prevention: each viewer can contribute at most one visit and one GitHub click per project per UTC day. Signed-in viewers are identified by account; anonymous viewers by a salted HMAC hash of IP address and user agent (the raw values are never stored). Project owners' own visits and clicks are ignored, and a unique `dedupe_key` with `INSERT ... ON CONFLICT DO NOTHING` makes deduplication atomic under concurrent requests. Activity rows live in the `project_activity` table (migration `V9`) and are removed when their project is deleted.
 
@@ -236,7 +238,7 @@ Signed-in members get a personal analytics view (`GET /api/me/analytics?days=14`
 - **Daily series:** visits and GitHub clicks per UTC day for the requested window (`days` between 1 and 90, default 14; values outside the range are clamped), including zero-activity days.
 - **Per-project breakdown:** visits, GitHub clicks and cached GitHub stars/forks/watchers for each of the member's projects.
 
-In the frontend, the signed-in dashboard has an **Analytics** tab (`frontend/src/components/AnalyticsPanel.tsx`) with 7/14/30-day range buttons, summary tiles, a simple bar chart of daily visits vs GitHub clicks (drawn with React Native views, no chart dependency) and a per-project list. All on-platform numbers are deduplicated by the activity tracking rules above; external GitHub stats come from the repository cache.
+In the frontend, the signed-in **Insights** page renders `AnalyticsPanel` (`frontend/src/components/AnalyticsPanel.tsx`) under a “Your analytics” section with 7/14/30-day range buttons, summary tiles, a simple bar chart of daily visits vs GitHub clicks (drawn with React Native views, no chart dependency) and a per-project list. All on-platform numbers are deduplicated by the activity tracking rules above; external GitHub stats come from the repository cache.
 
 ## Security, Moderation and Testing
 
@@ -261,9 +263,9 @@ In the frontend, the signed-in dashboard has an **Analytics** tab (`frontend/src
 | Frontend static checks | `frontend/` | `cd frontend && npm run typecheck && npm run lint && npm run build` | Node 20+ |
 | Multi-user E2E (Playwright) | `e2e/` | `cd e2e && npm install && npx playwright install chromium && npm test` | Node 20+, Java 21+, Docker (or `E2E_DATABASE_URL`), frontend dependencies installed |
 
-- **Backend:** 100 JUnit tests across 23 test classes cover services, repositories, the GitHub HTTP client, repository stats caching, activity deduplication, personal analytics, rate limiting, moderation, GitHub star/watch actions, webhooks, project-of-the-month monthly star tracking and MockMvc security/controller behaviour. Integration tests use an ephemeral PostgreSQL Testcontainer (`TestcontainersConfiguration`), `InMemoryGitHubClient` and `InMemoryStorageService`. `E2eTestSupportGuardTests` (13 tests, no Docker required) verifies the E2E profile's production-safety guard, including refusal of remote databases, production profiles, real GitHub endpoints and non-local storage/frontend URLs, and confirms the guard bean does not exist outside the `e2e` profile. See [`backend/README.md`](backend/README.md#testing).
+- **Backend:** 103 JUnit tests across 24 test classes cover services, repositories, the GitHub HTTP client, repository stats caching, activity deduplication, personal analytics, followed categories, rate limiting, moderation, GitHub star/watch actions, webhooks, project-of-the-month monthly star tracking and MockMvc security/controller behaviour. Integration tests use an ephemeral PostgreSQL Testcontainer (`TestcontainersConfiguration`), `InMemoryGitHubClient` and `InMemoryStorageService`. `E2eTestSupportGuardTests` (13 tests, no Docker required) verifies the E2E profile's production-safety guard, including refusal of remote databases, production profiles, real GitHub endpoints and non-local storage/frontend URLs, and confirms the guard bean does not exist outside the `e2e` profile. See [`backend/README.md`](backend/README.md#testing).
 - **Frontend:** there is no standalone frontend unit-test runner; `npm run typecheck`, `npm run lint` and `npm run build` validate TypeScript, lint rules and the static Expo web export. Component accessibility labels and `testID` hooks exist for the E2E tests; see [`frontend/README.md`](frontend/README.md#testing) for the hook list.
-- **E2E:** the Playwright suite (21 tests in 8 spec files) runs the real backend and exported frontend against the dedicated test database and fake GitHub, including the project-of-the-month monthly stars leaderboard. See [`e2e/README.md`](e2e/README.md) for the test inventory, architecture, environment variables and failure artifacts.
+- **E2E:** the Playwright suite (22 tests in 8 spec files) runs the real backend and exported frontend against the dedicated test database and fake GitHub, including the previous-month project-of-the-month leaderboard, current-month trending ordering, and account-only followed categories. See [`e2e/README.md`](e2e/README.md) for the test inventory, architecture, environment variables and failure artifacts.
 
 ### Multi-User End-to-End Testing (Playwright)
 
@@ -331,6 +333,7 @@ Key properties:
 - [ ] Test the MVP with an initial community of students.
 - [x] Determine hosting and deployment requirements.
 - [x] Add an additional GitHub integration (star status for signed-in viewers).
+- [x] Redesign the frontend around a minimal monochrome shell (Discover / My projects / Insights, project gallery layouts with centered Card Swap, previous-month Project of the month, Trending by current-month stars, account-only followed categories, brand favicon).
 - [ ] Implement premium subscriptions in a later phase.
 
 ## API References
